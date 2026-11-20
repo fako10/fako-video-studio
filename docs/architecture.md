@@ -27,6 +27,26 @@ sans validation humaine.
 4. L'administrateur visionne la vidéo dans l'admin, puis la valide ou la rejette.
 5. Une vidéo validée peut être programmée sur les réseaux du projet (moteur de publication existant).
 
+## Types de vidéos livrés
+
+| Identifiant | Nom | Contenu | Rendu |
+| --- | --- | --- | --- |
+| `daily-quiz` | Quiz du jour | Une question de la source de contenu, en rotation | Template `QuizDuJour` |
+| `explain-concept` | Explication d'un concept | Un thème (catégorie de questions ou liste fournie), script écrit par l'IA à partir des explications officielles | Template `BrandedStory` |
+| `group-invite` | Invitation au groupe | Publicité pour la fonctionnalité Groupes ; variantes en rotation, reformulées par l'IA si configurée | `BrandedStory` |
+| `weekly-recap` | Récap hebdomadaire | Concepts et questions de la semaine, complétés par des questions peu utilisées (~8 min) | `BrandedStory` |
+
+`BrandedStory` (`packages/video-templates/src/BrandedStory`) habille chaque vidéo aux couleurs de la
+marque (palette de `Brand.colors`, logo de `assets/brands`) et enchaîne des scènes typées : titre,
+points clés, quiz, appel à l'action avec QR code. Chaque scène dure au moins le temps de sa voix off.
+
+L'IA (OpenAI, `AI_PROVIDER=openai`) n'écrit que le texte des concepts et des invitations. Pour les
+concepts, elle n'utilise que les faits issus de la source, sauf si `allowGeneralKnowledge` est activé
+sur le programme (contenu alors marqué « non sourcé »). Tout passe par la validation humaine.
+
+Rendu sur un serveur sans téléchargement du navigateur de Remotion : définir
+`REMOTION_BROWSER_EXECUTABLE` (chemin d'un Chrome installé) et `REMOTION_CHROME_MODE=chrome-for-testing`.
+
 ## Ajouter un type de vidéo
 
 1. Créer `packages/video-types/src/<id>/index.ts` qui exporte un objet `VideoTypeModule` :

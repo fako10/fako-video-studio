@@ -1,8 +1,8 @@
 import { Prisma, type PrismaClient, type SocialPlatform } from '@prisma/client';
 import { rijPermisEditorial } from '@fako/video-jobs';
 
-// Configuration de départ de l'usine à vidéos : 2 marques, 3 projets et un programme « Quiz du jour »
-// par projet. Ne modifie jamais un élément existant (même lancé plusieurs fois en parallèle) :
+// Configuration de départ de l'usine à vidéos : 2 marques, 3 projets et 4 programmes par projet
+// (concept, quiz, invitation, récap hebdomadaire). Ne modifie jamais un élément existant (même lancé plusieurs fois en parallèle) :
 // une fois créée, la configuration se gère depuis l'admin.
 
 const ALL_PLATFORMS: SocialPlatform[] = ['TIKTOK', 'INSTAGRAM', 'FACEBOOK', 'YOUTUBE', 'SNAPCHAT'];
@@ -25,6 +25,23 @@ export const factorySeed = {
         { slug: 'monpermisenpoche-fr', brand: 'monpermisenpoche', name: 'MonPermisEnPoche FR', language: 'fr', contentSource: 'monpermisenpoche', website: 'https://monpermisenpoche.fr' }
     ]
 } as const;
+
+// Programme type d'un projet : concept le matin, quiz l'après-midi, invitation le soir, récap le dimanche.
+// Générés la veille (leadDays = 1) pour laisser le temps de valider.
+function defaultPrograms(language: string) {
+    const hashtags = language === 'nl' ? ['rijbewijs', 'theorie', 'verkeersregels'] : ['permis', 'codedelaroute', 'examen'];
+    return [
+        { videoType: 'explain-concept', name: 'Explication d\'un concept', slots: ['09:00'], minDurationSeconds: 30, maxDurationSeconds: 60, leadDays: 1,
+            params: { themes: [], allowGeneralKnowledge: false, country: 'Belgique', hashtags, captionIntro: '', ctaHeading: '', ctaText: '' } },
+        { videoType: 'daily-quiz', name: 'Quiz du jour', slots: ['16:00'], minDurationSeconds: 30, maxDurationSeconds: 60, leadDays: 1,
+            params: { hashtags: [...hashtags, 'quiz'], captionIntro: '' } },
+        { videoType: 'group-invite', name: 'Invitation au groupe', slots: ['21:00'], minDurationSeconds: 20, maxDurationSeconds: 40, leadDays: 1,
+            params: { ctaUrl: '', useAi: true, hashtags, captionIntro: '' } },
+        // Vidéo longue : pas de Shorts YouTube (limités à 3 min) ; diffusée en vidéo classique et sur Facebook.
+        { videoType: 'weekly-recap', name: 'Récap hebdomadaire', slots: ['18:00'], daysOfWeek: [7], minDurationSeconds: 360, maxDurationSeconds: 600, leadDays: 1,
+            platforms: ['YOUTUBE', 'FACEBOOK'] as SocialPlatform[], params: { conceptCount: 5, quizCount: 14, hashtags, captionIntro: '' } }
+    ];
+}
 
 async function createOnce<T>(find: () => Promise<T | null>, create: () => Promise<T>): Promise<T> {
     const existing = await find();
@@ -57,15 +74,13 @@ export async function seedFactory(prisma: PrismaClient) {
                 settings: { create: { width: 1080, height: 1920, fps: 30, publicationEnabled: false, humanValidationRequired: true } }
             } })
         );
-        // Désactivé par défaut : à activer depuis l'admin une fois la voix du projet configurée.
-        await createOnce(
-            () => prisma.program.findUnique({ where: { projectId_name: { projectId: row.id, name: 'Quiz du jour' } } }),
-            () => prisma.program.create({ data: {
-                projectId: row.id, videoType: 'daily-quiz', name: 'Quiz du jour', enabled: false,
-                slots: ['16:00'], minDurationSeconds: 30, maxDurationSeconds: 60, leadDays: 1, platforms: ALL_PLATFORMS,
-                params: { hashtags: ['permis', 'codedelaroute', 'quiz'], captionIntro: '' }
-            } })
-        );
+        // Désactivés par défaut : à activer depuis l'admin une fois la voix du projet configurée.
+        for (const program of defaultPrograms(project.language)) {
+            await createOnce(
+                () => prisma.program.findUnique({ where: { projectId_name: { projectId: row.id, name: program.name } } }),
+                () => prisma.program.create({ data: { ...program, projectId: row.id, enabled: false, platforms: program.platforms ?? ALL_PLATFORMS } })
+            );
+        }
         projects.push(row);
     }
     return projects;

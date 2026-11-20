@@ -22,28 +22,53 @@ function defaultConcurrency(): number | null {
 const defaultEntryPoint = resolve(import.meta.dirname, '../../video-templates/src/entry.ts');
 export const defaultPublicDir = resolve(import.meta.dirname, '../../video-templates/public');
 
-// Wraps Remotion's bundle + renderMedia into the one call this repo needs: given already-validated
-// quiz props (see @fako/video-templates buildQuizVideoProps), produce a local, reproducible MP4.
-// No network calls other than Remotion's own one-time headless browser setup.
-export async function renderQuizVideo(quiz: QuizVideoProps, options: RenderQuizVideoOptions): Promise<{ outputPath: string }> {
-    const entryPoint = options.entryPoint ?? defaultEntryPoint;
-    const compositionId = options.compositionId ?? 'QuizDuJour';
-    const outputPath = resolve(options.outputPath);
+// Navigateur utilisé par Remotion. Par défaut, Remotion télécharge sa propre version ; sur un serveur
+// sans accès à ce téléchargement, REMOTION_BROWSER_EXECUTABLE pointe vers un Chrome déjà installé
+// (REMOTION_CHROME_MODE=chrome-for-testing pour un Chrome complet plutôt que « headless shell »).
+function browserOptions() {
+    const browserExecutable = process.env.REMOTION_BROWSER_EXECUTABLE || null;
+    const chromeMode = process.env.REMOTION_CHROME_MODE === 'chrome-for-testing' ? 'chrome-for-testing' as const : 'headless-shell' as const;
+    return browserExecutable ? { browserExecutable, chromeMode } : {};
+}
 
-    // This repo writes explicit ".js" extensions on every relative import (NodeNext style), including
-    // in the .tsx composition sources that webpack bundles here; teach it to also try .ts/.tsx.
-    const serveUrl = await bundle({
-        entryPoint,
-        publicDir: options.publicDir ?? defaultPublicDir,
-        webpackOverride: config => ({
-            ...config,
-            resolve: { ...config.resolve, extensionAlias: { ...config.resolve?.extensionAlias, '.js': ['.ts', '.tsx', '.js'] } }
-        })
-    });
-    const composition = await selectComposition({ serveUrl, id: compositionId, inputProps: quiz });
+const bundles = new Map<string, Promise<string>>();
+
+// Le bundle webpack est coûteux (plusieurs secondes) : il est construit une fois par processus et
+// par dossier public, puis réutilisé pour tous les rendus.
+function bundleOnce(entryPoint: string, publicDir: string) {
+    const key = `${entryPoint}::${publicDir}`;
+    let serveUrl = bundles.get(key);
+    if (!serveUrl) {
+        // This repo writes explicit ".js" extensions on every relative import (NodeNext style), including
+        // in the .tsx composition sources that webpack bundles here; teach it to also try .ts/.tsx.
+        serveUrl = bundle({
+            entryPoint, publicDir,
+            webpackOverride: config => ({
+                ...config,
+                resolve: { ...config.resolve, extensionAlias: { ...config.resolve?.extensionAlias, '.js': ['.ts', '.tsx', '.js'] } }
+            })
+        });
+        serveUrl.catch(() => bundles.delete(key));
+        bundles.set(key, serveUrl);
+    }
+    return serveUrl;
+}
+
+// Rendu MP4 local et reproductible d'une composition Remotion du projet, à partir de props déjà validées.
+// Aucun appel réseau, hormis l'éventuel téléchargement initial du navigateur par Remotion.
+export async function renderComposition(compositionId: string, inputProps: Record<string, unknown>, options: Omit<RenderQuizVideoOptions, 'compositionId'>): Promise<{ outputPath: string }> {
+    const entryPoint = options.entryPoint ?? defaultEntryPoint;
+    const outputPath = resolve(options.outputPath);
+    // The publicDir must be known at bundle time; a cached bundle per publicDir keeps staged files visible.
+    const serveUrl = await bundleOnce(entryPoint, options.publicDir ?? defaultPublicDir);
+    const browser = browserOptions();
+    const composition = await selectComposition({ serveUrl, id: compositionId, inputProps, ...browser });
     await mkdir(dirname(outputPath), { recursive: true });
     const concurrency = options.concurrency !== undefined ? options.concurrency : defaultConcurrency();
-    await renderMedia({ composition, serveUrl, codec: 'h264', outputLocation: outputPath, inputProps: quiz, concurrency });
-
+    await renderMedia({ composition, serveUrl, codec: 'h264', outputLocation: outputPath, inputProps, concurrency, ...browser });
     return { outputPath };
+}
+
+export async function renderQuizVideo(quiz: QuizVideoProps, options: RenderQuizVideoOptions): Promise<{ outputPath: string }> {
+    return renderComposition(options.compositionId ?? 'QuizDuJour', quiz as unknown as Record<string, unknown>, options);
 }

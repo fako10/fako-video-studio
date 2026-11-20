@@ -1,6 +1,6 @@
 import type { Project } from '@prisma/client';
 import type { ContentSourceProvider, MediaStorage } from '@fako/content-sources';
-import { createDefaultRegistry, type RenderAndMeasure, type VideoTypeRegistry } from '@fako/video-types';
+import { createDefaultRegistry, type RenderAndMeasure, type TextGenerator, type VideoTypeRegistry } from '@fako/video-types';
 import type { TTSProvider } from '@fako/ai-providers';
 import type { VideoStorage } from '@fako/media-engine';
 
@@ -11,6 +11,7 @@ export type RequestDeps = {
     contentSourceFor: (project: Project) => ContentSourceProvider | undefined;
     mediaStorage?: MediaStorage;
     brandAssetsRoot?: string;
+    textGenerator?: TextGenerator;
 };
 
 /** Dépendances nécessaires pour produire le MP4 (worker). */

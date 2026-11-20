@@ -45,7 +45,7 @@ export async function requestVideo(prisma: PrismaClient, deps: RequestDeps, requ
     const brand = resolveBrandIdentity(project, deps.brandAssetsRoot);
     const prepared = await module.prepare(
         { prisma, project, program, brand, language, params, questionId: request.questionId },
-        { contentSource, mediaStorage: deps.mediaStorage }
+        { contentSource, mediaStorage: deps.mediaStorage, textGenerator: deps.textGenerator }
     );
 
     return prisma.$transaction(async tx => {

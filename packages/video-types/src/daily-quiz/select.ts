@@ -8,7 +8,7 @@ export type SelectQuestionOptions = { questionId?: string; usage?: UsageStats };
 // pages, and an unbounded loop must never be possible regardless of what a provider returns.
 const MAX_CATALOGUE_PAGES = 10;
 
-async function listFullCatalogue(provider: ContentSourceProvider, language: Language): Promise<SourceQuestion[]> {
+export async function listFullCatalogue(provider: ContentSourceProvider, language: Language): Promise<SourceQuestion[]> {
     const all: SourceQuestion[] = [];
     for (let page = 0; page < MAX_CATALOGUE_PAGES; page++) {
         const result = await provider.listQuestions({ language, page, size: 100 });

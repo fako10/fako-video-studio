@@ -31,22 +31,24 @@ test('le seed crée 2 marques, 3 projets et un programme Quiz du jour par projet
         for (const project of projects) {
             assert.equal(project.settings?.width, 1080);
             assert.equal(project.settings?.height, 1920);
-            assert.equal(project.programs.length, 1);
-            const [program] = project.programs;
-            assert.equal(program.videoType, 'daily-quiz');
-            assert.equal(program.enabled, false, 'à activer après configuration de la voix');
-            assert.deepEqual(program.platforms, ['TIKTOK', 'INSTAGRAM', 'FACEBOOK', 'YOUTUBE', 'SNAPCHAT']);
+            assert.deepEqual(project.programs.map(p => p.videoType).sort(), ['daily-quiz', 'explain-concept', 'group-invite', 'weekly-recap']);
+            assert.ok(project.programs.every(p => !p.enabled), 'à activer après configuration de la voix');
+            const quiz = project.programs.find(p => p.videoType === 'daily-quiz')!;
+            assert.deepEqual(quiz.platforms, ['TIKTOK', 'INSTAGRAM', 'FACEBOOK', 'YOUTUBE', 'SNAPCHAT']);
+            const recap = project.programs.find(p => p.videoType === 'weekly-recap')!;
+            assert.deepEqual(recap.daysOfWeek, [7]);
+            assert.deepEqual(recap.platforms, ['YOUTUBE', 'FACEBOOK']);
         }
         assert.equal(projects[0].brand?.websiteUrl, 'https://monpermisenpoche.fr');
         assert.equal(projects[1].brand?.websiteUrl, 'https://rijpermis.be');
 
         // Une configuration modifiée n'est jamais écrasée par un nouveau seed.
-        await prisma.program.updateMany({ where: { projectId: projects[1].id }, data: { slots: ['09:00'], enabled: true } });
+        await prisma.program.updateMany({ where: { projectId: projects[1].id, videoType: 'daily-quiz' }, data: { slots: ['10:30'], enabled: true } });
         await seedFactory(prisma);
-        const program = await prisma.program.findFirstOrThrow({ where: { projectId: projects[1].id } });
-        assert.deepEqual(program.slots, ['09:00']);
+        const program = await prisma.program.findFirstOrThrow({ where: { projectId: projects[1].id, videoType: 'daily-quiz' } });
+        assert.deepEqual(program.slots, ['10:30']);
         assert.equal(program.enabled, true);
-        assert.equal(await prisma.program.count({ where: { projectId: projects[1].id } }), 1);
+        assert.equal(await prisma.program.count({ where: { projectId: projects[1].id } }), 4);
     } finally {
         await cleanup(prisma);
         await prisma.$disconnect();

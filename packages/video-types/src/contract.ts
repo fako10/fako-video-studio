@@ -10,6 +10,7 @@ import type { Prisma, PrismaClient, Program, Project, Video } from '@prisma/clie
 import type { TTSProvider } from '@fako/ai-providers';
 import type { ContentSourceProvider, MediaStorage } from '@fako/content-sources';
 import type { VoiceConfig } from '@fako/media-engine';
+import type { TextGenerator } from './ai.js';
 
 export type BrandColors = { primary: string; secondary: string; accent: string; background: string; text: string };
 
@@ -39,6 +40,8 @@ export type PrepareDeps = {
     contentSource?: ContentSourceProvider;
     /** Stockage des images téléchargées depuis la source de contenu. */
     mediaStorage?: MediaStorage;
+    /** Génération de texte (OpenAI), pour les types qui écrivent leur script. */
+    textGenerator?: TextGenerator;
 };
 
 /** Traçabilité d'une vidéo construite à partir d'une question de la source de contenu. */
