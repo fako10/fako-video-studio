@@ -13,7 +13,8 @@ test('renders every required dashboard figure for the requested day', async () =
         for (const expected of ['6', '5', '3', '2', '1']) assert.match(response.body, new RegExp(`>${expected}<`));
         assert.match(response.body, /09:00/);
         assert.match(response.body, /Priorité/);
-        assert.match(response.body, /<strong>3<\/strong> FR/);
+        assert.match(response.body, /<strong>4<\/strong> Quiz du jour/);
+        assert.match(response.body, /Quiz du jour/);
     } finally { await app.close(); }
 });
 

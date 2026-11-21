@@ -2,6 +2,7 @@ import type { Buffer } from 'node:buffer';
 import { buildApp, type BuildWebAppOptions } from '../src/app.js';
 import { hashPassword } from '../src/auth/password.js';
 import type {
+    ApproveAndScheduleInput, Brand, Program, ProgramInput, Project, ProjectInput, PublicationPlan, VideoTypeInfo,
     ApiClient, OAuthStart, QuizVideo, QuizVideoList, QuizVideoListFilters, SchedulePublicationInput, SchedulerDayReport,
     SocialAccount, SocialCapabilities, SocialPlatform, SocialPlatformInfo, SocialPublication, SocialPublicationFilters,
     SocialPublicationList, VideoPreview
@@ -33,7 +34,8 @@ export function sampleDayReport(overrides: Partial<SchedulerDayReport> = {}): Sc
         date: '2026-01-15', planned: 6, jobsCreated: 5, generated: 3, waitingApproval: 2, approved: 1, rejected: 0,
         generationFailures: 0, schedulingFailures: 1, skipped: 0, byLanguage: { fr: 3, nl: 3 },
         questionsUsed: [{ language: 'fr', questionId: 'q-1', category: 'Priorité' }],
-        slots: [{ slotTime: '09:00', language: 'fr', status: 'DISPATCHED', reason: null, videoId: 'vid-1', quizVideoStatus: 'WAITING_APPROVAL', validationStatus: 'PENDING_APPROVAL' }],
+        byVideoType: { 'daily-quiz': 4, 'group-invite': 2 },
+        slots: [{ slotTime: '09:00', language: 'fr', status: 'DISPATCHED', reason: null, programName: 'Quiz du jour', videoType: 'daily-quiz', videoId: 'vid-1', videoStatus: 'WAITING_APPROVAL', validationStatus: 'PENDING_APPROVAL' }],
         ...overrides
     };
 }
@@ -75,7 +77,112 @@ export type OAuthCallbackCall = { projectId: string; platform: SocialPlatform; c
 // A fake, in-memory ApiClient: no network, no database, full control over responses and full
 // visibility into what was called — used to prove the UI never does anything beyond what the
 // existing API already exposes (notably: no publish-like method exists to call).
+export function sampleProject(overrides: Partial<Project> = {}): Project {
+    return { id: 'proj-1', name: 'RijPermis FR', slug: 'rijpermis', website: null, brandId: 'brand-1', language: 'fr', timezone: 'Europe/Brussels',
+        contentSource: 'rijpermis', brand: { id: 'brand-1', name: 'RijPermis', slug: 'rijpermis' }, voices: [], _count: { programs: 1 }, ...overrides };
+}
+
+export const sampleVideoTypes: VideoTypeInfo[] = [
+    { id: 'daily-quiz', label: 'Quiz du jour', description: 'Une question.', defaultDuration: { minSeconds: 30, maxSeconds: 60 }, requiresContentSource: true,
+        defaultParams: { hashtags: [], captionIntro: '' },
+        paramsSchema: { properties: { hashtags: { type: 'array' }, captionIntro: { type: 'string', maxLength: 300 } } } },
+    { id: 'group-invite', label: 'Invitation au groupe', description: 'Publicité Groupes.', defaultDuration: { minSeconds: 20, maxSeconds: 40 }, requiresContentSource: false,
+        defaultParams: { ctaUrl: '', useAi: true, hashtags: [], captionIntro: '' },
+        paramsSchema: { properties: { ctaUrl: { type: 'string' }, useAi: { type: 'boolean' }, hashtags: { type: 'array' }, captionIntro: { type: 'string' } } } }
+];
+
+export function sampleProgram(overrides: Partial<Program> = {}): Program {
+    return { id: 'prog-1', projectId: 'proj-1', videoType: 'daily-quiz', name: 'Quiz du jour', enabled: false, slots: ['16:00'], daysOfWeek: [1, 2, 3, 4, 5, 6, 7],
+        minDurationSeconds: 30, maxDurationSeconds: 60, leadDays: 1, platforms: ['TIKTOK'], params: { hashtags: ['permis'], captionIntro: '' }, ...overrides };
+}
+
+export function samplePlan(overrides: Partial<PublicationPlan> = {}): PublicationPlan {
+    return {
+        videoId: 'vid-1', status: 'WAITING_APPROVAL', validationStatus: 'PENDING_APPROVAL', language: 'fr', caption: 'Quiz du jour !\n\nQui a la priorité ?', hashtags: ['#permis'],
+        suggestedScheduledAt: '2026-07-16T14:00:00.000Z', targetPlatforms: ['TIKTOK', 'YOUTUBE'], publishingEnabled: false,
+        accounts: [
+            { socialAccountId: 'social-1', platform: 'TIKTOK', displayName: 'RijPermis FR', status: 'CONNECTED', eligible: true, selectedByDefault: true, reasons: [] },
+            { socialAccountId: 'social-2', platform: 'INSTAGRAM', displayName: 'RijPermis NL', status: 'CONNECTED', eligible: false, selectedByDefault: false, reasons: ['Langue « fr » non autorisée pour ce compte'] }
+        ],
+        ...overrides
+    };
+}
+
 export class FakeApiClient implements ApiClient {
+    public projects: Project[] = [sampleProject(), sampleProject({ id: 'proj-2', name: 'RijPermis NL', slug: 'rijpermis-nl', language: 'nl' })];
+    public brands: Brand[] = [{ id: 'brand-1', slug: 'rijpermis', name: 'RijPermis', websiteUrl: 'https://rijpermis.be', logoKey: 'rijpermis/logo.jpg', colors: { primary: '#1e6fe8' } }];
+    public programs: Program[] = [sampleProgram()];
+    public videoTypes: VideoTypeInfo[] = sampleVideoTypes;
+    public plan: PublicationPlan | ApiError = samplePlan();
+    public projectCalls: { method: string; id?: string; input: unknown }[] = [];
+    public brandCalls: { method: string; id?: string; input: unknown }[] = [];
+    public programCalls: { method: string; id?: string; projectId?: string; input: unknown }[] = [];
+    public voiceCalls: { id: string; voice: unknown }[] = [];
+    public approveCalls: { videoId: string; input: ApproveAndScheduleInput }[] = [];
+    public approveResult: ApiError | undefined;
+
+    async listProjects(): Promise<Project[]> { return this.projects; }
+    async getProject(id: string): Promise<Project> {
+        const project = this.projects.find(p => p.id === id);
+        if (!project) throw new ApiError(404, 'Project not found');
+        return project;
+    }
+    async createProject(input: ProjectInput): Promise<Project> {
+        this.projectCalls.push({ method: 'create', input });
+        const project = sampleProject({ ...input, id: `proj-${this.projects.length + 1}` } as Partial<Project>);
+        this.projects.push(project);
+        return project;
+    }
+    async updateProject(id: string, input: Partial<ProjectInput>): Promise<Project> {
+        this.projectCalls.push({ method: 'update', id, input });
+        return { ...(await this.getProject(id)), ...input } as Project;
+    }
+    async setProjectVoice(id: string, voice: { voiceId: string; model: string }) { this.voiceCalls.push({ id, voice }); return voice; }
+    async listBrands(): Promise<Brand[]> { return this.brands; }
+    async getBrand(id: string): Promise<Brand> {
+        const brand = this.brands.find(b => b.id === id);
+        if (!brand) throw new ApiError(404, 'Brand not found');
+        return brand;
+    }
+    async createBrand(input: Omit<Brand, 'id' | 'projects'>): Promise<Brand> {
+        this.brandCalls.push({ method: 'create', input });
+        const brand = { ...input, id: `brand-${this.brands.length + 1}` };
+        this.brands.push(brand);
+        return brand;
+    }
+    async updateBrand(id: string, input: Partial<Omit<Brand, 'id' | 'projects'>>): Promise<Brand> {
+        this.brandCalls.push({ method: 'update', id, input });
+        return { ...(await this.getBrand(id)), ...input };
+    }
+    async listVideoTypes(): Promise<VideoTypeInfo[]> { return this.videoTypes; }
+    async listPrograms(projectId: string): Promise<Program[]> { return this.programs.filter(p => p.projectId === projectId); }
+    async getProgram(id: string): Promise<Program> {
+        const program = this.programs.find(p => p.id === id);
+        if (!program) throw new ApiError(404, 'Program not found');
+        return program;
+    }
+    async createProgram(projectId: string, input: ProgramInput): Promise<Program> {
+        this.programCalls.push({ method: 'create', projectId, input });
+        const program = sampleProgram({ ...input, id: `prog-${this.programs.length + 1}`, projectId });
+        this.programs.push(program);
+        return program;
+    }
+    async updateProgram(id: string, input: Partial<Omit<ProgramInput, 'videoType'>>): Promise<Program> {
+        this.programCalls.push({ method: 'update', id, input });
+        const index = this.programs.findIndex(p => p.id === id);
+        this.programs[index] = { ...this.programs[index], ...input };
+        return this.programs[index];
+    }
+    async getPublicationPlan(): Promise<PublicationPlan> {
+        if (this.plan instanceof ApiError) throw this.plan;
+        return this.plan;
+    }
+    async approveAndSchedule(videoId: string, input: ApproveAndScheduleInput) {
+        this.approveCalls.push({ videoId, input });
+        if (this.approveResult) throw this.approveResult;
+        return { publications: input.socialAccountIds.map(id => samplePublication({ socialAccountId: id, status: 'SCHEDULED' })), publishingEnabled: false };
+    }
+
     public reviewCalls: ReviewCall[] = [];
     public videos = new Map<string, QuizVideo>([['vid-1', sampleQuizVideo()]]);
     public dayReport: SchedulerDayReport | ApiError = sampleDayReport();
@@ -109,7 +216,9 @@ export class FakeApiClient implements ApiClient {
         return this.dayReport;
     }
 
-    async listQuizVideos(_projectId: string, filters: QuizVideoListFilters): Promise<QuizVideoList> {
+    public lastListProjectId?: string;
+    async listQuizVideos(projectId: string, filters: QuizVideoListFilters): Promise<QuizVideoList> {
+        this.lastListProjectId = projectId;
         this.lastListFilters = filters;
         return this.list;
     }

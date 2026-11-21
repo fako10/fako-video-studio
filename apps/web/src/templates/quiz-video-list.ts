@@ -11,6 +11,17 @@ function statusPill(status: string): string {
     return `<span class="pill ${kind}">${escapeHtml(STATUS_LABELS[status] ?? status)}</span>`;
 }
 
+export const VIDEO_TYPE_LABELS: Record<string, string> = {
+    'daily-quiz': 'Quiz du jour', 'explain-concept': 'Explication d\'un concept', 'group-invite': 'Invitation au groupe', 'weekly-recap': 'Récap hebdomadaire'
+};
+
+/** Sujet lisible d'une vidéo, quel que soit son type. */
+export function videoSubject(video: QuizVideo): string {
+    if (video.title) return video.title;
+    const question = video.snapshot as { question?: string } | null;
+    return question?.question ?? video.category ?? '—';
+}
+
 export function quizVideoListPage(options: {
     username: string; quizVideos: QuizVideo[]; total: number; filters: QuizVideoListFilters; query?: { flash?: string; flashType?: string };
 }): string {
@@ -22,6 +33,7 @@ export function quizVideoListPage(options: {
         const params = new URLSearchParams();
         if (merged.language) params.set('language', merged.language);
         if (merged.status) params.set('status', merged.status);
+        if (merged.videoType) params.set('videoType', merged.videoType);
         if (merged.date) params.set('date', merged.date);
         params.set('offset', String(merged.offset ?? 0));
         return params.toString();
@@ -30,7 +42,8 @@ export function quizVideoListPage(options: {
     const rows = quizVideos.map(video => `<tr>
       <td data-label="Aperçu">${video.fileKey ? '🎬' : '—'}</td>
       <td data-label="Langue">${escapeHtml(video.language.toUpperCase())}</td>
-      <td data-label="Question">${escapeHtml(video.category)} <span style="color:var(--muted);">(${escapeHtml(video.questionId)})</span></td>
+      <td data-label="Type">${escapeHtml(VIDEO_TYPE_LABELS[video.videoType ?? 'daily-quiz'] ?? video.videoType)}${video.program ? `<br><span class="muted">${escapeHtml(video.program.name)}</span>` : ''}</td>
+      <td data-label="Sujet">${escapeHtml(videoSubject(video))}</td>
       <td data-label="Générée le">${escapeHtml(new Date(video.createdAt).toLocaleString('fr-BE'))}</td>
       <td data-label="Durée">${video.durationSeconds ? `${video.durationSeconds.toFixed(1)} s` : '—'}</td>
       <td data-label="Statut">${statusPill(video.status)}</td>
@@ -54,13 +67,19 @@ ${flashHtml(options.query ?? {})}
       ${Object.entries(STATUS_LABELS).map(([value, label]) => `<option value="${value}" ${filters.status === value ? 'selected' : ''}>${escapeHtml(label)}</option>`).join('')}
     </select>
   </label>
+  <label>Type
+    <select name="videoType">
+      <option value="">Tous</option>
+      ${Object.entries(VIDEO_TYPE_LABELS).map(([value, label]) => `<option value="${value}" ${filters.videoType === value ? 'selected' : ''}>${escapeHtml(label)}</option>`).join('')}
+    </select>
+  </label>
   <label>Date<input type="date" name="date" value="${escapeHtml(filters.date ?? '')}"></label>
   <button type="submit">Filtrer</button>
 </form>
 
 <table>
-  <thead><tr><th>Aperçu</th><th>Langue</th><th>Question</th><th>Générée le</th><th>Durée</th><th>Statut</th><th></th></tr></thead>
-  <tbody>${rows || `<tr><td colspan="7" style="text-align:center; color:var(--muted);">Aucune vidéo ne correspond à ces filtres.</td></tr>`}</tbody>
+  <thead><tr><th>Aperçu</th><th>Langue</th><th>Type</th><th>Sujet</th><th>Générée le</th><th>Durée</th><th>Statut</th><th></th></tr></thead>
+  <tbody>${rows || `<tr><td colspan="8" style="text-align:center; color:var(--muted);">Aucune vidéo ne correspond à ces filtres.</td></tr>`}</tbody>
 </table>
 
 <div class="pagination">

@@ -71,6 +71,25 @@ export const catalogRoutes: FastifyPluginAsync<{ prisma: PrismaClient; token?: s
         schema: { params: uuidParams, body: { type: 'object', additionalProperties: false, minProperties: 1, properties: brandProperties } }
     }, async request => prisma.brand.update({ where: { id: request.params.id }, data: request.body }));
 
+    // Voix du projet (une seule langue par projet) : identifiant de voix ElevenLabs et modèle.
+    app.put<{ Params: { id: string }; Body: { voiceId: string; model: string; settings?: Record<string, number | boolean> } }>('/projects/:id/voice', {
+        schema: { params: uuidParams, body: { type: 'object', additionalProperties: false, required: ['voiceId', 'model'], properties: {
+            voiceId: { type: 'string', minLength: 1, maxLength: 200, pattern: '^[A-Za-z0-9_-]+$' },
+            model: { type: 'string', minLength: 1, maxLength: 200, pattern: '^[A-Za-z0-9_.-]+$' },
+            settings: { type: 'object', additionalProperties: { type: ['number', 'boolean'] } }
+        } } }
+    }, async (request, reply) => {
+        const project = await prisma.project.findUnique({ where: { id: request.params.id } });
+        if (!project) return reply.code(404).send({ error: 'Project not found' });
+        if (!project.language) throw new VideoRequestError(409, 'Set the project language first');
+        const { voiceId, model, settings = {} } = request.body;
+        return prisma.projectVoice.upsert({
+            where: { projectId_language: { projectId: project.id, language: project.language } },
+            create: { projectId: project.id, language: project.language, voiceId, model, settings },
+            update: { voiceId, model, settings }
+        });
+    });
+
     // Programmes d'un projet
     function checkDurations(min?: number, max?: number) {
         if (min !== undefined && max !== undefined && min > max) throw new VideoRequestError(400, 'minDurationSeconds must not exceed maxDurationSeconds');

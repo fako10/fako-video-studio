@@ -10,3 +10,12 @@ export function getSessionUser(request: FastifyRequest): string | undefined {
 export function setSessionUser(request: FastifyRequest, username: string): void {
     (request.session as unknown as { set(key: string, value: unknown): void }).set('user', username);
 }
+
+/** Projet actuellement choisi dans l'admin (sélecteur en haut de page). */
+export function getSessionProjectId(request: FastifyRequest): string | undefined {
+    return request.session.get('projectId') as string | undefined;
+}
+
+export function setSessionProjectId(request: FastifyRequest, projectId: string): void {
+    (request.session as unknown as { set(key: string, value: unknown): void }).set('projectId', projectId);
+}

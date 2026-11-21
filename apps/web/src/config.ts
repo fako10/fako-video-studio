@@ -20,7 +20,8 @@ export function loadWebConfig(): WebConfig {
         sessionKey,
         apiBaseUrl: process.env.ADMIN_API_BASE_URL || 'http://127.0.0.1:3000',
         apiToken: requireEnv('QUIZ_VIDEO_API_TOKEN'),
-        projectSlug: process.env.ADMIN_PROJECT_SLUG || 'rijpermis',
+        // Projet affiché par défaut avant tout choix dans le sélecteur.
+        projectSlug: process.env.ADMIN_PROJECT_SLUG || 'rijpermis-fr',
         secureCookies: process.env.NODE_ENV === 'production',
         // Explicit, configured origin for building OAuth redirect URIs — deliberately not derived
         // from the request's Host header, which an attacker can set to an arbitrary value; the

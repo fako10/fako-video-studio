@@ -2,10 +2,12 @@ import { randomUUID } from 'node:crypto';
 import { Readable } from 'node:stream';
 import type { FastifyPluginAsync, FastifyReply } from 'fastify';
 import { ApiError, type ApiClient, type SocialPlatform, type SocialPublicationStatus } from '../api-client.js';
-import { getSessionUser } from '../auth/session.js';
+import { getSessionProjectId, getSessionUser } from '../auth/session.js';
+import { factoryRoutes } from './factory.js';
+import type { Project } from '../api-client.js';
 import { confirmReviewPage } from '../templates/confirm.js';
 import { dashboardPage } from '../templates/dashboard.js';
-import { errorPage } from '../templates/layout.js';
+import { errorPage, PROJECT_SWITCHER_SLOT, projectSwitcherHtml } from '../templates/layout.js';
 import { mockConsentPage } from '../templates/mock-consent.js';
 import { publicationsDetailPage } from '../templates/publications-detail.js';
 import { publicationsListPage } from '../templates/publications-list.js';
@@ -32,27 +34,58 @@ export const adminRoutes: FastifyPluginAsync<{ apiClient: ApiClient; projectSlug
         if (!getSessionUser(request)) return reply.redirect('/login');
     });
 
-    const resolveProjectId = () => apiClient.resolveProjectId(projectSlug);
+    // Projet courant : celui choisi dans le sélecteur (session), sinon celui du slug configuré, sinon
+    // le premier. La liste est relue à chaque page, pour refléter immédiatement un projet créé.
+    const contexts = new WeakMap<object, Promise<{ projects: Project[]; current: Project | undefined }>>();
+    const contextOf = (request: Parameters<typeof getSessionUser>[0]) => {
+        let context = contexts.get(request);
+        if (!context) {
+            context = apiClient.listProjects().then(projects => {
+                const chosen = getSessionProjectId(request);
+                const current = projects.find(p => p.id === chosen) ?? projects.find(p => p.slug === projectSlug) ?? projects[0];
+                return { projects, current };
+            });
+            contexts.set(request, context);
+        }
+        return context;
+    };
+    const resolveProjectId = async (request: Parameters<typeof getSessionUser>[0]) => {
+        const { current } = await contextOf(request);
+        if (!current) throw new ApiError(404, 'Aucun projet : créez-en un dans « Projets ».');
+        return current.id;
+    };
+
+    app.addHook('onSend', async (request, reply, payload) => {
+        if (typeof payload !== 'string' || !payload.includes(PROJECT_SWITCHER_SLOT)) return payload;
+        try {
+            const { projects, current } = await contextOf(request);
+            return payload.replace(PROJECT_SWITCHER_SLOT, projectSwitcherHtml(projects, current?.id));
+        } catch {
+            return payload.replace(PROJECT_SWITCHER_SLOT, '');
+        }
+    });
+
+    app.register(factoryRoutes, { apiClient, resolveProjectId, contextOf });
 
     app.get<{ Querystring: { date?: string; flash?: string; flashType?: string } }>('/admin', async (request, reply) => {
         const username = getSessionUser(request)!;
         const date = request.query.date && /^\d{4}-\d{2}-\d{2}$/.test(request.query.date) ? request.query.date : todayUtcDate();
         try {
-            const report = await apiClient.getDayReport(await resolveProjectId(), date);
+            const report = await apiClient.getDayReport(await resolveProjectId(request), date);
             return reply.type('text/html').send(dashboardPage({ username, date, report, query: request.query }));
         } catch (error) {
             return reply.type('text/html').send(dashboardPage({ username, date, report: null, error: errorMessage(error) }));
         }
     });
 
-    app.get<{ Querystring: { language?: 'fr' | 'nl'; status?: string; date?: string; offset?: string; flash?: string; flashType?: string } }>('/admin/quiz-videos', async (request, reply) => {
+    app.get<{ Querystring: { language?: 'fr' | 'nl'; status?: string; videoType?: string; date?: string; offset?: string; flash?: string; flashType?: string } }>('/admin/quiz-videos', async (request, reply) => {
         const username = getSessionUser(request)!;
         const filters = {
-            language: request.query.language || undefined, status: request.query.status || undefined,
+            language: request.query.language || undefined, status: request.query.status || undefined, videoType: request.query.videoType || undefined,
             date: request.query.date || undefined, offset: Number(request.query.offset ?? 0) || 0, limit: 20
         };
         try {
-            const { quizVideos, total } = await apiClient.listQuizVideos(await resolveProjectId(), filters);
+            const { quizVideos, total } = await apiClient.listQuizVideos(await resolveProjectId(request), filters);
             return reply.type('text/html').send(quizVideoListPage({ username, quizVideos, total, filters, query: request.query }));
         } catch (error) {
             return reply.code(error instanceof ApiError ? error.statusCode : 500).type('text/html').send(errorPage(username, errorMessage(error)));
@@ -63,7 +96,11 @@ export const adminRoutes: FastifyPluginAsync<{ apiClient: ApiClient; projectSlug
         const username = getSessionUser(request)!;
         try {
             const video = await apiClient.getQuizVideo(request.params.id);
-            return reply.type('text/html').send(quizVideoDetailPage({ username, video, query: request.query }));
+            const reviewable = video.status === 'WAITING_APPROVAL' && video.validationStatus === 'PENDING_APPROVAL';
+            const [plan, project] = reviewable
+                ? await Promise.all([apiClient.getPublicationPlan(video.id).catch(() => null), apiClient.getProject(video.projectId).catch(() => null)])
+                : [null, null];
+            return reply.type('text/html').send(quizVideoDetailPage({ username, video, plan, timezone: project?.timezone ?? 'Europe/Brussels', query: request.query }));
         } catch (error) {
             return reply.code(error instanceof ApiError ? error.statusCode : 500).type('text/html').send(errorPage(username, errorMessage(error)));
         }
@@ -115,7 +152,7 @@ export const adminRoutes: FastifyPluginAsync<{ apiClient: ApiClient; projectSlug
     app.get<{ Querystring: { flash?: string; flashType?: string } }>('/admin/settings/social', async (request, reply) => {
         const username = getSessionUser(request)!;
         try {
-            const projectId = await resolveProjectId();
+            const projectId = await resolveProjectId(request);
             const [platforms, accounts] = await Promise.all([apiClient.listSocialPlatforms(), apiClient.listSocialAccounts(projectId)]);
             const capabilities = await Promise.all(accounts.map(account => apiClient.getSocialAccountCapabilities(account.id)));
             const accountsWithCapabilities = accounts.map((account, index) => ({ account, capabilities: capabilities[index] }));
@@ -135,7 +172,7 @@ export const adminRoutes: FastifyPluginAsync<{ apiClient: ApiClient; projectSlug
     app.post<{ Params: { platform: string } }>('/admin/settings/social/:platform/connect', async (request, reply) => {
         if (!isPlatform(request.params.platform)) return reply.code(400).type('text/plain').send('Plateforme invalide');
         try {
-            const projectId = await resolveProjectId();
+            const projectId = await resolveProjectId(request);
             const redirectUri = `${publicBaseUrl}/admin/settings/social/${request.params.platform}/callback`;
             const { authorizationUrl, state } = await apiClient.startSocialOAuth(projectId, request.params.platform, redirectUri);
             const isMock = new URL(authorizationUrl).hostname === 'mock.invalid';
@@ -167,7 +204,7 @@ export const adminRoutes: FastifyPluginAsync<{ apiClient: ApiClient; projectSlug
             return flashRedirect(reply, '/admin/settings/social', 'Paramètres de callback invalides.', true);
         }
         try {
-            const projectId = await resolveProjectId();
+            const projectId = await resolveProjectId(request);
             const account = await apiClient.completeSocialOAuthCallback(projectId, request.params.platform, request.query.code, request.query.state);
             return flashRedirect(reply, '/admin/settings/social', `Compte ${account.platform} connecté (${account.status}).`);
         } catch (error) {
@@ -202,7 +239,7 @@ export const adminRoutes: FastifyPluginAsync<{ apiClient: ApiClient; projectSlug
         const username = getSessionUser(request)!;
         const filters = { status: request.query.status || undefined, platform: request.query.platform || undefined, offset: Number(request.query.offset ?? 0) || 0, limit: 20 };
         try {
-            const { socialPublications, total } = await apiClient.listSocialPublications(await resolveProjectId(), {
+            const { socialPublications, total } = await apiClient.listSocialPublications(await resolveProjectId(request), {
                 status: filters.status as SocialPublicationStatus | undefined, platform: filters.platform as SocialPlatform | undefined,
                 offset: filters.offset, limit: filters.limit
             });
@@ -215,7 +252,7 @@ export const adminRoutes: FastifyPluginAsync<{ apiClient: ApiClient; projectSlug
     app.get<{ Querystring: { videoId?: string; flash?: string; flashType?: string } }>('/admin/publications/new', async (request, reply) => {
         const username = getSessionUser(request)!;
         try {
-            const projectId = await resolveProjectId();
+            const projectId = await resolveProjectId(request);
             const [{ quizVideos }, accounts] = await Promise.all([
                 apiClient.listQuizVideos(projectId, { status: 'COMPLETED', limit: 50, offset: 0 }),
                 apiClient.listSocialAccounts(projectId)
@@ -239,7 +276,7 @@ export const adminRoutes: FastifyPluginAsync<{ apiClient: ApiClient; projectSlug
         }
         const hashtags = (request.body.hashtags ?? '').split(/\s+/).map(h => h.trim()).filter(Boolean);
         try {
-            const projectId = await resolveProjectId();
+            const projectId = await resolveProjectId(request);
             const publication = await apiClient.schedulePublication(projectId, {
                 videoId, socialAccountId, language, caption: caption.trim(), hashtags,
                 scheduledAtLocal: request.body.scheduledAtLocal || undefined, requestId, createdBy: username

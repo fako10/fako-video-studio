@@ -37,17 +37,18 @@ test('shows an explicit error message when generation failed', async () => {
     } finally { await app.close(); }
 });
 
-test('offers approve/reject only while the video is actually awaiting review', async () => {
+test('offers validate/reject only while the video is actually awaiting review', async () => {
     const { app, apiClient } = await buildTestApp();
     const cookies = await loginAndGetCookie(app);
     try {
         apiClient.videos.set('vid-1', sampleQuizVideo({ status: 'WAITING_APPROVAL', validationStatus: 'PENDING_APPROVAL' }));
         const pending = await app.inject({ url: '/admin/quiz-videos/vid-1', cookies });
-        assert.match(pending.body, /Approuver/);
+        assert.match(pending.body, /Valider et programmer/);
         assert.match(pending.body, /Rejeter/);
 
         apiClient.videos.set('vid-1', sampleQuizVideo({ status: 'COMPLETED', validationStatus: 'APPROVED', reviewedBy: 'admin' }));
         const done = await app.inject({ url: '/admin/quiz-videos/vid-1', cookies });
+        assert.doesNotMatch(done.body, /Valider et programmer/);
         assert.doesNotMatch(done.body, /Approuver/);
         assert.doesNotMatch(done.body, /Rejeter/);
         assert.match(done.body, /admin/);

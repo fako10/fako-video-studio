@@ -49,7 +49,8 @@ export const projectRoutes: FastifyPluginAsync<{ prisma: PrismaClient; token?: s
     } } }, async (request) => {
         const query = request.query as { offset?: string; limit?: string };
         const [projects, total] = await prisma.$transaction([
-            prisma.project.findMany({ skip: Number(query.offset ?? 0), take: Number(query.limit ?? 20), orderBy: [{ createdAt: 'desc' }, { id: 'asc' }], include: { settings: true } }),
+            prisma.project.findMany({ skip: Number(query.offset ?? 0), take: Number(query.limit ?? 20), orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+                include: { settings: true, brand: { select: { id: true, name: true, slug: true } }, _count: { select: { programs: { where: { enabled: true } } } } } }),
             prisma.project.count()
         ]);
         return { projects, total };
@@ -62,7 +63,7 @@ export const projectRoutes: FastifyPluginAsync<{ prisma: PrismaClient; token?: s
     });
 
     app.get<{ Params: { id: string } }>('/projects/:id', { schema: { params } }, async (request, reply) => {
-        const project = await prisma.project.findUnique({ where: { id: request.params.id }, include: { settings: true } });
+        const project = await prisma.project.findUnique({ where: { id: request.params.id }, include: { settings: true, brand: true, voices: true } });
         return project ?? reply.code(404).send({ error: 'Project not found' });
     });
 

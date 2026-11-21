@@ -11,19 +11,19 @@ test('lists videos with the columns the mission requires', async () => {
         const response = await app.inject({ url: '/admin/quiz-videos', cookies });
         assert.equal(response.statusCode, 200);
         assert.match(response.body, /FR/);
-        assert.match(response.body, /Priorité/);
-        assert.match(response.body, /q-1/);
+        assert.match(response.body, /Quiz du jour/, 'type de vidéo');
+        assert.match(response.body, /Qui a la priorité ici \?/, 'sujet : l\'énoncé de la question');
         assert.match(response.body, /18\.4/);
         assert.match(response.body, /vid-1/);
     } finally { await app.close(); }
 });
 
-test('forwards language, status and date filters to the API unchanged', async () => {
+test('forwards language, status, type and date filters to the API unchanged', async () => {
     const { app, apiClient } = await buildTestApp();
     try {
         const cookies = await loginAndGetCookie(app);
-        await app.inject({ url: '/admin/quiz-videos?language=nl&status=WAITING_APPROVAL&date=2026-01-15', cookies });
-        assert.deepEqual(apiClient.lastListFilters, { language: 'nl', status: 'WAITING_APPROVAL', date: '2026-01-15', offset: 0, limit: 20 });
+        await app.inject({ url: '/admin/quiz-videos?language=nl&status=WAITING_APPROVAL&videoType=group-invite&date=2026-01-15', cookies });
+        assert.deepEqual(apiClient.lastListFilters, { language: 'nl', status: 'WAITING_APPROVAL', videoType: 'group-invite', date: '2026-01-15', offset: 0, limit: 20 });
     } finally { await app.close(); }
 });
 

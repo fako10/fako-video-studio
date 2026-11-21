@@ -49,8 +49,28 @@ dl.trace dt { color: var(--muted); }
 dl.trace dd { margin:0; word-break: break-all; }
 .pagination { display:flex; gap:.6rem; margin-top:1rem; }
 .muted { color:var(--muted); }
+form.switcher { display:flex; align-items:center; gap:.4rem; }
+form.stack { display:grid; gap:.9rem; max-width: 640px; }
+form.stack label { display:flex; flex-direction:column; gap:.3rem; font-size:.85rem; color:var(--muted); }
+form.stack label.inline { flex-direction:row; align-items:center; gap:.5rem; color:var(--ink); }
+form.stack fieldset { border:1px solid var(--line); border-radius:8px; padding:.6rem .8rem; display:flex; flex-wrap:wrap; gap:.4rem 1rem; }
+form.stack legend { font-size:.85rem; color:var(--muted); padding:0 .3rem; }
+.hint { font-size:.8rem; color:var(--muted); }
+.swatch { display:inline-block; width:1rem; height:1rem; border-radius:4px; border:1px solid var(--line); vertical-align:middle; margin-right:.2rem; }
 @media (max-width: 600px) { table, thead, tbody, th, td, tr { display:block; } th { display:none; } td { border:none; padding:.2rem .1rem; } tr { border-bottom:1px solid var(--line); padding:.5rem 0; } }
 `;
+
+/** Emplacement du sélecteur de projet, rempli au moment de l'envoi de la page (voir routes/admin.ts). */
+export const PROJECT_SWITCHER_SLOT = '<!--fako-project-switcher-->';
+
+export function projectSwitcherHtml(projects: { id: string; name: string }[], currentId: string | undefined): string {
+    if (!projects.length) return '<a href="/admin/projects/new" class="muted">Aucun projet — en créer un</a>';
+    return `<form method="post" action="/admin/project/select" class="switcher">
+    <label class="muted" for="project-switcher">Projet</label>
+    <select id="project-switcher" name="projectId">${projects.map(p => `<option value="${escapeHtml(p.id)}"${p.id === currentId ? ' selected' : ''}>${escapeHtml(p.name)}</option>`).join('')}</select>
+    <button type="submit">Changer</button>
+  </form>`;
+}
 
 export function page(title: string, bodyHtml: string, options: { loggedIn?: boolean; username?: string } = {}): string {
     return `<!doctype html>
@@ -63,12 +83,15 @@ export function page(title: string, bodyHtml: string, options: { loggedIn?: bool
 </head>
 <body>
 <header class="top">
-  <span class="brand">Fako Admin — RijPermis</span>
-  ${options.loggedIn ? `<nav class="main">
+  <span class="brand">Fako Video Studio</span>
+  ${options.loggedIn ? `${PROJECT_SWITCHER_SLOT}<nav class="main">
     <a href="/admin">Tableau de bord</a>
     <a href="/admin/quiz-videos">Vidéos</a>
     <a href="/admin/publications">Publications</a>
-    <a href="/admin/settings/social">Paramètres</a>
+    <a href="/admin/programs">Programmes</a>
+    <a href="/admin/projects">Projets</a>
+    <a href="/admin/brands">Marques</a>
+    <a href="/admin/settings/social">Réseaux sociaux</a>
     <span style="color:var(--muted); font-size:.85rem;">${escapeHtml(options.username)}</span>
     <form method="post" action="/logout" style="display:inline;"><button type="submit">Se déconnecter</button></form>
   </nav>` : ''}

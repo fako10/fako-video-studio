@@ -76,6 +76,16 @@ Toutes protégées par le jeton administrateur `QUIZ_VIDEO_API_TOKEN`.
 | GET, PATCH | `/programs/:id` | Lire, modifier un programme (activation, créneaux, jours…) |
 | GET | `/projects/:id/scheduler/days/:date` | Rapport de production d'une journée |
 
+## Administration
+
+L'admin (`apps/web`, servi sous `/admin`) permet, sans toucher au code :
+
+- de choisir le projet courant (sélecteur en haut de chaque page) ;
+- de gérer les marques (site, logo, palette), les projets (marque, langue, fuseau, source de contenu, voix ElevenLabs) et leurs programmes (type, créneaux, jours, avance, durée, réseaux, paramètres du type, activation) ;
+- de visionner chaque vidéo avec son contenu à relire, puis de la **valider et programmer** en un clic : la légende proposée par le type de vidéo est modifiable, les comptes sociaux éligibles du projet sont cochés selon les réseaux du programme, et l'heure proposée est celle du créneau. Un double clic ne crée jamais deux publications.
+
+API correspondante : `GET /videos/:id/publication-plan`, `POST /videos/:id/approve-and-schedule`, `PUT /projects/:id/voice`.
+
 ## Configuration initiale
 
 `npm run db:seed --workspace=@fako/api` crée les marques RijPermis et MonPermisEnPoche, les projets

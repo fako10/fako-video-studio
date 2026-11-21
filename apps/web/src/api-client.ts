@@ -6,23 +6,51 @@ export type QuizVideo = {
     id: string; projectId: string; requestId: string; language: string; status: string;
     attempts: number; errorMessage: string | null; createdAt: string; updatedAt: string;
     startedAt: string | null; finishedAt: string | null;
-    sourceId: string; origin: string; questionId: string; contentHash: string; snapshotHash: string;
-    category: string; snapshot: unknown; fetchedAt: string; checkStatus: string; checkedAt: string | null;
+    sourceId: string | null; origin: string | null; questionId: string | null; contentHash: string | null; snapshotHash: string | null;
+    category: string | null; snapshot: unknown; fetchedAt: string | null; checkStatus: string; checkedAt: string | null;
     imageKey: string | null; imageHash: string | null; imageMimeType: string | null;
     voiceId: string; ttsModel: string; voiceSettings: unknown;
     fileKey: string | null; durationSeconds: number | null; ttsProvider: string | null; ttsUsage: unknown; generatedAt: string | null;
     validationStatus: 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED'; reviewedAt: string | null; reviewedBy: string | null; reviewComment: string | null;
+    videoType?: string; title?: string | null; content?: unknown; programId?: string | null;
+    program?: { id: string; name: string } | null; scheduledSlot?: { scheduledAt: string } | null;
 };
 
-export type QuizVideoListFilters = { language?: 'fr' | 'nl'; status?: string; date?: string; limit?: number; offset?: number };
+export type BrandColors = { primary: string; secondary: string; accent: string; background: string; text: string };
+export type Brand = { id: string; slug: string; name: string; websiteUrl: string | null; logoKey: string | null; colors: Partial<BrandColors>; projects?: { id: string; name: string; language: string | null }[] };
+export type ProjectVoice = { language: string; voiceId: string; model: string };
+export type Project = {
+    id: string; name: string; slug: string | null; website: string | null; brandId: string | null; language: string | null; timezone: string;
+    contentSource: string | null; brand?: { id: string; name: string; slug: string } | null; voices?: ProjectVoice[]; _count?: { programs: number };
+};
+export type ProjectInput = { name: string; slug: string | null; brandId: string | null; language: string | null; timezone: string; contentSource: string | null; website: string | null };
+export type VideoTypeInfo = {
+    id: string; label: string; description: string; paramsSchema: { properties?: Record<string, { type?: string; maxLength?: number; minimum?: number; maximum?: number; items?: unknown; anyOf?: unknown }> };
+    defaultParams: Record<string, unknown>; defaultDuration: { minSeconds: number; maxSeconds: number }; requiresContentSource: boolean;
+};
+export type AllPlatform = 'TIKTOK' | 'INSTAGRAM' | 'FACEBOOK' | 'YOUTUBE' | 'SNAPCHAT';
+export type Program = {
+    id: string; projectId: string; videoType: string; name: string; enabled: boolean; slots: string[]; daysOfWeek: number[];
+    minDurationSeconds: number; maxDurationSeconds: number; leadDays: number; platforms: AllPlatform[]; params: Record<string, unknown>;
+};
+export type ProgramInput = Omit<Program, 'id' | 'projectId'>;
+export type PublicationPlan = {
+    videoId: string; status: string; validationStatus: string; language: string; caption: string; hashtags: string[];
+    suggestedScheduledAt: string | null; targetPlatforms: AllPlatform[] | null; publishingEnabled: boolean;
+    accounts: { socialAccountId: string; platform: AllPlatform; displayName: string | null; status: string; eligible: boolean; selectedByDefault: boolean; reasons: string[] }[];
+};
+export type ApproveAndScheduleInput = { reviewedBy: string; comment?: string; caption: string; hashtags: string[]; scheduledAt?: string; socialAccountIds: string[] };
+
+export type QuizVideoListFilters = { language?: 'fr' | 'nl'; status?: string; videoType?: string; date?: string; limit?: number; offset?: number };
 export type QuizVideoList = { quizVideos: QuizVideo[]; total: number };
 
 export type SchedulerDayReport = {
     date: string; planned: number; jobsCreated: number; generated: number; waitingApproval: number;
     approved: number; rejected: number; generationFailures: number; schedulingFailures: number; skipped: number;
-    byLanguage: { fr: number; nl: number };
+    byLanguage: Record<string, number>; byVideoType?: Record<string, number>;
     questionsUsed: { language: string; questionId: string; category: string }[];
-    slots: { slotTime: string; language: string; status: string; reason: string | null; videoId: string | null; quizVideoStatus: string | null; validationStatus: string | null }[];
+    slots: { slotTime: string; language: string; status: string; reason: string | null; programId?: string | null; programName?: string | null; videoType?: string | null;
+        videoId: string | null; videoStatus?: string | null; validationStatus: string | null }[];
 };
 
 // status/contentRange let the admin server mirror the API's own 200/206/416 Range response instead
@@ -98,6 +126,22 @@ export interface ApiClient {
     updatePublicationSchedule(id: string, input: { caption?: string; hashtags?: string[]; scheduledAtLocal?: string | null }): Promise<SocialPublication>;
     cancelPublication(id: string, cancelledBy: string): Promise<SocialPublication>;
     retryPublication(id: string): Promise<SocialPublication>;
+    listProjects(): Promise<Project[]>;
+    getProject(id: string): Promise<Project>;
+    createProject(input: ProjectInput): Promise<Project>;
+    updateProject(id: string, input: Partial<ProjectInput>): Promise<Project>;
+    setProjectVoice(id: string, voice: { voiceId: string; model: string }): Promise<unknown>;
+    listBrands(): Promise<Brand[]>;
+    getBrand(id: string): Promise<Brand>;
+    createBrand(input: Omit<Brand, 'id' | 'projects'>): Promise<Brand>;
+    updateBrand(id: string, input: Partial<Omit<Brand, 'id' | 'projects'>>): Promise<Brand>;
+    listVideoTypes(): Promise<VideoTypeInfo[]>;
+    listPrograms(projectId: string): Promise<Program[]>;
+    getProgram(id: string): Promise<Program>;
+    createProgram(projectId: string, input: ProgramInput): Promise<Program>;
+    updateProgram(id: string, input: Partial<Omit<ProgramInput, 'videoType'>>): Promise<Program>;
+    getPublicationPlan(videoId: string): Promise<PublicationPlan>;
+    approveAndSchedule(videoId: string, input: ApproveAndScheduleInput): Promise<{ publications: SocialPublication[]; publishingEnabled: boolean }>;
 }
 
 // The only place QUIZ_VIDEO_API_TOKEN is read and used — always as a header, server-to-server,
@@ -132,6 +176,7 @@ export class HttpApiClient implements ApiClient {
         const params = new URLSearchParams();
         if (filters.language) params.set('language', filters.language);
         if (filters.status) params.set('status', filters.status);
+        if (filters.videoType) params.set('videoType', filters.videoType);
         if (filters.date) params.set('date', filters.date);
         params.set('limit', String(filters.limit ?? 20));
         params.set('offset', String(filters.offset ?? 0));
@@ -231,4 +276,25 @@ export class HttpApiClient implements ApiClient {
     async retryPublication(id: string): Promise<SocialPublication> {
         return (await this.request(`/social-publications/${id}/retry`, { method: 'POST' })).json();
     }
+
+    private json(method: string, body: unknown): RequestInit {
+        return { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
+    }
+
+    async listProjects(): Promise<Project[]> { return (await (await this.request('/projects?limit=100')).json()).projects; }
+    async getProject(id: string): Promise<Project> { return (await this.request(`/projects/${id}`)).json(); }
+    async createProject(input: ProjectInput): Promise<Project> { return (await this.request('/projects', this.json('POST', input))).json(); }
+    async updateProject(id: string, input: Partial<ProjectInput>): Promise<Project> { return (await this.request(`/projects/${id}`, this.json('PATCH', input))).json(); }
+    async setProjectVoice(id: string, voice: { voiceId: string; model: string }): Promise<unknown> { return (await this.request(`/projects/${id}/voice`, this.json('PUT', voice))).json(); }
+    async listBrands(): Promise<Brand[]> { return (await (await this.request('/brands')).json()).brands; }
+    async getBrand(id: string): Promise<Brand> { return (await this.request(`/brands/${id}`)).json(); }
+    async createBrand(input: Omit<Brand, 'id' | 'projects'>): Promise<Brand> { return (await this.request('/brands', this.json('POST', input))).json(); }
+    async updateBrand(id: string, input: Partial<Omit<Brand, 'id' | 'projects'>>): Promise<Brand> { return (await this.request(`/brands/${id}`, this.json('PATCH', input))).json(); }
+    async listVideoTypes(): Promise<VideoTypeInfo[]> { return (await (await this.request('/video-types')).json()).videoTypes; }
+    async listPrograms(projectId: string): Promise<Program[]> { return (await (await this.request(`/projects/${projectId}/programs`)).json()).programs; }
+    async getProgram(id: string): Promise<Program> { return (await this.request(`/programs/${id}`)).json(); }
+    async createProgram(projectId: string, input: ProgramInput): Promise<Program> { return (await this.request(`/projects/${projectId}/programs`, this.json('POST', input))).json(); }
+    async updateProgram(id: string, input: Partial<Omit<ProgramInput, 'videoType'>>): Promise<Program> { return (await this.request(`/programs/${id}`, this.json('PATCH', input))).json(); }
+    async getPublicationPlan(videoId: string): Promise<PublicationPlan> { return (await this.request(`/videos/${videoId}/publication-plan`)).json(); }
+    async approveAndSchedule(videoId: string, input: ApproveAndScheduleInput) { return (await this.request(`/videos/${videoId}/approve-and-schedule`, this.json('POST', input))).json(); }
 }
