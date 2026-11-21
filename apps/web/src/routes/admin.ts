@@ -19,6 +19,13 @@ import { socialSettingsPage } from '../templates/social-settings.js';
 const PLATFORMS: readonly SocialPlatform[] = ['TIKTOK', 'INSTAGRAM', 'FACEBOOK'];
 function isPlatform(value: string): value is SocialPlatform { return (PLATFORMS as readonly string[]).includes(value); }
 
+/** Nom de fichier ASCII sûr : type-langue-date-sujet-identifiant.mp4 */
+export function downloadFileName(video: { id: string; videoType?: string; language: string; createdAt: string; title?: string | null; category?: string | null }): string {
+    const slug = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+    const subject = slug(video.title ?? video.category ?? '').slice(0, 40);
+    return [video.videoType ?? 'daily-quiz', video.language, video.createdAt.slice(0, 10), subject, video.id.slice(0, 8)].filter(Boolean).join('-') + '.mp4';
+}
+
 function todayUtcDate(): string { return new Date().toISOString().slice(0, 10); }
 function errorMessage(error: unknown): string { return error instanceof ApiError ? error.message : 'Une erreur inattendue est survenue.'; }
 function flashRedirect(reply: FastifyReply, path: string, message: string, isError = false) {
@@ -118,6 +125,21 @@ export const adminRoutes: FastifyPluginAsync<{ apiClient: ApiClient; projectSlug
         // Node's fetch ReadableStream and node:stream/web's expected type disagree on a buffer-view
         // generic parameter that doesn't affect runtime behavior; this cast is the standard workaround.
         return reply.send(Readable.fromWeb(preview.body as Parameters<typeof Readable.fromWeb>[0]));
+    });
+
+    // Téléchargement du MP4 (même flux que l'aperçu, mais en pièce jointe avec un nom de fichier lisible).
+    app.get<{ Params: { id: string } }>('/admin/quiz-videos/:id/download', async (request, reply) => {
+        const username = getSessionUser(request)!;
+        try {
+            const video = await apiClient.getQuizVideo(request.params.id);
+            const preview = await apiClient.getQuizVideoPreview(video.id);
+            if (!preview || preview.status !== 200) return reply.code(404).type('text/plain').send('Vidéo indisponible');
+            reply.code(200).header('Cache-Control', 'private, no-store').header('X-Content-Type-Options', 'nosniff')
+                .header('Content-Disposition', `attachment; filename="${downloadFileName(video)}"`).type(preview.contentType);
+            return reply.send(Readable.fromWeb(preview.body as Parameters<typeof Readable.fromWeb>[0]));
+        } catch (error) {
+            return reply.code(error instanceof ApiError ? error.statusCode : 500).type('text/html').send(errorPage(username, errorMessage(error)));
+        }
     });
 
     app.get<{ Params: { id: string }; Querystring: { decision?: string } }>('/admin/quiz-videos/:id/confirm', async (request, reply) => {

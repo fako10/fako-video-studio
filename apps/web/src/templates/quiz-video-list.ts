@@ -47,7 +47,7 @@ export function quizVideoListPage(options: {
       <td data-label="Générée le">${escapeHtml(new Date(video.createdAt).toLocaleString('fr-BE'))}</td>
       <td data-label="Durée">${video.durationSeconds ? `${video.durationSeconds.toFixed(1)} s` : '—'}</td>
       <td data-label="Statut">${statusPill(video.status)}</td>
-      <td data-label="Action"><a href="/admin/quiz-videos/${video.id}">Consulter</a></td>
+      <td data-label="Action"><a href="/admin/quiz-videos/${video.id}">Consulter</a>${video.fileKey ? ` · <a href="/admin/quiz-videos/${video.id}/download" download>Télécharger</a>` : ''}</td>
     </tr>`).join('');
 
     return page('Vidéos', `

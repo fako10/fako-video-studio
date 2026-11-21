@@ -92,7 +92,8 @@ export function quizVideoDetailPage(options: { username: string; video: QuizVide
 <h1>${escapeHtml(typeLabel)} ${escapeHtml(v.language.toUpperCase())} — ${escapeHtml(videoSubject(v))}</h1>
 ${flashHtml(options.query ?? {})}
 
-${v.fileKey ? `<video class="vertical" controls preload="metadata" src="/admin/quiz-videos/${v.id}/preview"></video>` : '<p style="color:var(--muted);">Aucun fichier vidéo disponible pour le moment.</p>'}
+${v.fileKey ? `<video class="vertical" controls preload="metadata" src="/admin/quiz-videos/${v.id}/preview"></video>
+<div class="actions" style="justify-content:center"><a class="button secondary" href="/admin/quiz-videos/${v.id}/download" download>Télécharger le MP4</a></div>` : '<p style="color:var(--muted);">Aucun fichier vidéo disponible pour le moment.</p>'}
 
 ${v.errorMessage ? `<div class="flash error">Erreur : ${escapeHtml(v.errorMessage)}</div>` : ''}
 

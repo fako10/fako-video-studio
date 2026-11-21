@@ -68,3 +68,30 @@ test('a request with no Range header still advertises Accept-Ranges so the playe
         assert.equal(response.headers['accept-ranges'], 'bytes');
     } finally { await app.close(); }
 });
+
+test('télécharge le MP4 en pièce jointe, avec un nom de fichier lisible', async () => {
+    const { app, apiClient } = await buildTestApp();
+    const bytes = Buffer.from('fake mp4 bytes');
+    apiClient.preview = { body: webStreamFrom(bytes), contentType: 'video/mp4', status: 200 };
+    apiClient.videos.set('vid-1', { ...apiClient.videos.get('vid-1')!, id: 'vid-12345678', videoType: 'explain-concept', title: 'La priorité de droite !', createdAt: '2026-11-21T08:00:00.000Z' });
+    try {
+        const cookies = await loginAndGetCookie(app);
+        assert.equal((await app.inject({ url: '/admin/quiz-videos/vid-1/download' })).statusCode, 302, 'connexion obligatoire');
+        const response = await app.inject({ url: '/admin/quiz-videos/vid-1/download', cookies });
+        assert.equal(response.statusCode, 200);
+        assert.equal(response.headers['content-disposition'], 'attachment; filename="explain-concept-fr-2026-11-21-la-priorite-de-droite-vid-1234.mp4"');
+        assert.deepEqual(response.rawPayload, bytes);
+
+        const page = await app.inject({ url: '/admin/quiz-videos/vid-1', cookies });
+        assert.match(page.body, /href="\/admin\/quiz-videos\/vid-12345678\/download" download>Télécharger le MP4/);
+    } finally { await app.close(); }
+});
+
+test('le téléchargement d\'une vidéo sans fichier renvoie une erreur claire', async () => {
+    const { app, apiClient } = await buildTestApp();
+    apiClient.preview = null;
+    try {
+        const cookies = await loginAndGetCookie(app);
+        assert.equal((await app.inject({ url: '/admin/quiz-videos/vid-1/download', cookies })).statusCode, 404);
+    } finally { await app.close(); }
+});
