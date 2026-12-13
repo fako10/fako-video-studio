@@ -41,7 +41,7 @@ npm.cmd run dev:api
 
 Les fichiers `.env` sont ignorés par Git. Les exemples contiennent uniquement
 des valeurs de remplacement. Le déploiement sur le VPS (systemd + Nginx, sans
-Docker) est préparé dans `infrastructure/vps/`.
+Docker) est décrit dans [infrastructure/vps/README.md](infrastructure/vps/README.md).
 
 ## API
 

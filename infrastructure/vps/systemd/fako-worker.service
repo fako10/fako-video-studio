@@ -1,0 +1,28 @@
+[Unit]
+Description=Fako Video Studio — worker (rendu des vidéos)
+After=network-online.target postgresql.service
+Wants=network-online.target
+PartOf=fako.target
+
+[Service]
+Type=simple
+User=fako
+Group=fako
+WorkingDirectory=/opt/fako/app
+EnvironmentFile=/etc/fako/fako.env
+# Le rendu Remotion lance Chrome : laisser du temps pour terminer proprement un rendu en cours.
+TimeoutStopSec=120
+ExecStart=/usr/bin/node apps/worker/dist/worker.js
+Restart=always
+RestartSec=5
+# Durcissement : aucun privilège, système en lecture seule hors des dossiers de l'application.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+ReadWritePaths=/var/lib/fako /opt/fako
+
+[Install]
+WantedBy=fako.target

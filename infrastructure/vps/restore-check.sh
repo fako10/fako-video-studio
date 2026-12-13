@@ -1,27 +1,18 @@
 #!/usr/bin/env bash
-# Restores a PostgreSQL dump into a throwaway database for verification. Never touches the live
-# `fako` database. Fails if the target database already exists, so it can never be pointed at a
-# database that already has real data by mistake.
+# Vérifie une sauvegarde en la restaurant dans une base jetable (jamais dans la base « fako »).
+# Échoue si la base cible existe déjà. À lancer en root :
 #
-# Usage: infrastructure/docker/restore-check.sh backups/fako-YYYYMMDDTHHMMSSZ.dump [target_db]
+#   bash restore-check.sh /var/backups/fako/fako-db-AAAAMMJJTHHMMSSZ.dump
 set -euo pipefail
-
-BACKUP="${1:?Usage: restore-check.sh <backup.dump> [target_db]}"
+BACKUP="${1:?Usage : restore-check.sh <sauvegarde.dump> [base_cible]}"
 TARGET_DB="${2:-fako_restore_check}"
-[ -s "$BACKUP" ] || { echo "Backup file is missing or empty: $BACKUP" >&2; exit 1; }
-
-cd "$(dirname "$0")/../.."
-COMPOSE="docker compose --env-file infrastructure/docker/.env -f compose.production.yaml"
+[ -s "$BACKUP" ] || { echo "Sauvegarde absente ou vide : $BACKUP" >&2; exit 1; }
 LOG() { printf '%s [fako-restore-check] %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1"; }
 
-LOG "creating throwaway database ${TARGET_DB} (fails if it already exists)"
-$COMPOSE exec -T postgres sh -c "createdb --username=\"\$POSTGRES_USER\" ${TARGET_DB}"
-
-LOG "restoring ${BACKUP} into ${TARGET_DB}"
-$COMPOSE exec -T postgres sh -c "pg_restore --username=\"\$POSTGRES_USER\" --dbname=${TARGET_DB} --no-owner --no-privileges --exit-on-error --single-transaction" < "$BACKUP"
-
-LOG "row counts in ${TARGET_DB}:"
-$COMPOSE exec -T postgres sh -c "psql --username=\"\$POSTGRES_USER\" --dbname=${TARGET_DB} --command=\"SELECT 'Project' AS table, count(*) FROM \\\"Project\\\" UNION ALL SELECT 'QuizVideo', count(*) FROM \\\"QuizVideo\\\" UNION ALL SELECT 'SocialPublication', count(*) FROM \\\"SocialPublication\\\";\""
-
-LOG "verification database ${TARGET_DB} is ready for manual inspection."
-LOG "drop it when done: docker compose --env-file infrastructure/docker/.env -f compose.production.yaml exec -T postgres sh -c \"dropdb --username=\\\"\\\$POSTGRES_USER\\\" ${TARGET_DB}\""
+LOG "création de la base jetable ${TARGET_DB}"
+sudo -u postgres createdb -O fako "$TARGET_DB"
+LOG "restauration de ${BACKUP}"
+sudo -u postgres pg_restore --dbname="$TARGET_DB" --no-owner --exit-on-error --single-transaction < "$BACKUP"
+LOG "nombre de lignes :"
+sudo -u postgres psql -d "$TARGET_DB" -c "SELECT 'Project' AS table, count(*) FROM \"Project\" UNION ALL SELECT 'Program', count(*) FROM \"Program\" UNION ALL SELECT 'Video', count(*) FROM \"Video\" UNION ALL SELECT 'SocialPublication', count(*) FROM \"SocialPublication\";"
+LOG "à supprimer après vérification : sudo -u postgres dropdb ${TARGET_DB}"

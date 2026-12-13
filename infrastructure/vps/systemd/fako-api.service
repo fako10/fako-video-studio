@@ -1,0 +1,27 @@
+[Unit]
+Description=Fako Video Studio — API (127.0.0.1:3000)
+After=network-online.target postgresql.service
+Wants=network-online.target
+PartOf=fako.target
+
+[Service]
+Type=simple
+User=fako
+Group=fako
+WorkingDirectory=/opt/fako/app
+EnvironmentFile=/etc/fako/fako.env
+Environment=PORT=3000
+ExecStart=/usr/bin/node apps/api/dist/server.js
+Restart=always
+RestartSec=5
+# Durcissement : aucun privilège, système en lecture seule hors des dossiers de l'application.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+ReadWritePaths=/var/lib/fako /opt/fako
+
+[Install]
+WantedBy=fako.target

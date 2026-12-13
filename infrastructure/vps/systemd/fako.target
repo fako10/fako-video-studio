@@ -1,0 +1,7 @@
+[Unit]
+Description=Fako Video Studio (tous les services)
+Wants=fako-api.service fako-web.service fako-worker.service fako-scheduler.service fako-publisher.service
+After=network-online.target postgresql.service
+
+[Install]
+WantedBy=multi-user.target

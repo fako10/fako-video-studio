@@ -1,5 +1,5 @@
 [Unit]
-Description=Run fako-backup.service daily
+Description=Sauvegarde quotidienne de Fako Video Studio
 
 [Timer]
 OnCalendar=*-*-* 03:30:00

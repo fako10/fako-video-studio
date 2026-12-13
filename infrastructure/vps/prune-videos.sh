@@ -1,13 +1,8 @@
 #!/usr/bin/env bash
-# Mission 15 section 7 — wrapper that runs apps/api/prisma/prune-old-quiz-videos.ts inside the
-# `migrate` image (the only one that still has tsx — see app.Dockerfile's `runtime` vs `migration`
-# targets), against the real production database and quiz_video_data volume (both already wired into
-# the `migrate` service in compose.production.yaml). Defaults to --confirm for the scheduled timer
-# (fako-prune-videos.timer) — run once with FAKO_PRUNE_CONFIRM= (empty, i.e. dry-run) after any
-# retention policy change and review the output before trusting the automated run.
+# Supprime les fichiers vidéo plus anciens que QUIZ_VIDEO_RETENTION_DAYS (90 jours par défaut) qui ne
+# sont plus utilisés par une publication en cours. Sans --confirm : essai à blanc (liste seulement).
+#
+#   sudo -u fako bash -c 'set -a; . /etc/fako/fako.env; set +a; /opt/fako/app/infrastructure/vps/prune-videos.sh'
 set -euo pipefail
-cd "$(dirname "$0")/../.."
-ENV_FILE="infrastructure/docker/.env"
-CONFIRM_FLAG="${FAKO_PRUNE_CONFIRM---confirm}"
-docker compose --env-file "$ENV_FILE" -f compose.production.yaml run --rm \
-    migrate npm run db:prune-old-quiz-videos --workspace=@fako/api -- $CONFIRM_FLAG
+cd /opt/fako/app
+npm run --silent db:prune-old-quiz-videos --workspace=@fako/api -- "$@"

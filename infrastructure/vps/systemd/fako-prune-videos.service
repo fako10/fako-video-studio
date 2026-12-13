@@ -1,0 +1,12 @@
+[Unit]
+Description=Fako Video Studio — suppression des anciennes vidéos (politique de rétention)
+After=postgresql.service
+
+[Service]
+Type=oneshot
+User=fako
+Group=fako
+WorkingDirectory=/opt/fako/app
+EnvironmentFile=/etc/fako/fako.env
+# Faire d'abord un essai à blanc (voir README) avant d'activer le minuteur.
+ExecStart=/opt/fako/app/infrastructure/vps/prune-videos.sh --confirm

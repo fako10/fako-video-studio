@@ -1,5 +1,5 @@
 [Unit]
-Description=Run fako-prune-videos.service weekly
+Description=Nettoyage hebdomadaire des anciennes vidéos
 
 [Timer]
 OnCalendar=weekly

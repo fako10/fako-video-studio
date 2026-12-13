@@ -1,0 +1,11 @@
+[Unit]
+Description=Fako Video Studio — sauvegarde PostgreSQL + vidéos
+After=postgresql.service
+
+[Service]
+Type=oneshot
+User=fako
+Group=fako
+EnvironmentFile=/etc/fako/fako.env
+ExecStart=/opt/fako/app/infrastructure/vps/backup.sh
+# Échoue (code non nul) si une sauvegarde est vide : visible dans « systemctl --failed ».

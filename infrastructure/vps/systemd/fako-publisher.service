@@ -1,0 +1,28 @@
+[Unit]
+Description=Fako Video Studio — planificateur des publications
+After=network-online.target postgresql.service
+Wants=network-online.target
+PartOf=fako.target
+
+[Service]
+# S'arrête de lui-même (code 0) quand il est désactivé dans fako.env : on ne relance qu'après un plantage.
+Type=simple
+User=fako
+Group=fako
+WorkingDirectory=/opt/fako/app
+EnvironmentFile=/etc/fako/fako.env
+
+ExecStart=/usr/bin/node apps/scheduler/dist/social-publication-scheduler.js
+Restart=on-failure
+RestartSec=5
+# Durcissement : aucun privilège, système en lecture seule hors des dossiers de l'application.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+ReadWritePaths=/var/lib/fako /opt/fako
+
+[Install]
+WantedBy=fako.target

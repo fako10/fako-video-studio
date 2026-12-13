@@ -1,0 +1,11 @@
+[Unit]
+Description=Fako Video Studio — supervision (services, échecs, disque)
+After=postgresql.service
+
+[Service]
+Type=oneshot
+User=fako
+Group=fako
+EnvironmentFile=/etc/fako/fako.env
+ExecStart=/opt/fako/app/infrastructure/vps/monitor.sh
+# Échoue (code non nul) dès qu'un point mérite une revue : visible dans « systemctl --failed ».
