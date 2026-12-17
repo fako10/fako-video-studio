@@ -33,6 +33,8 @@ export type PrepareContext<P> = {
     params: P;
     /** Identifiant de question imposé (demande manuelle), pour les types basés sur une question. */
     questionId?: string;
+    /** Semaine du lot hebdomadaire (dates locales AAAA-MM-JJ, lundi et dimanche), si la vidéo en fait partie. */
+    week?: { start: string; end: string };
 };
 
 export type PrepareDeps = {

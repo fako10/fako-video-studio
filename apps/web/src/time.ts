@@ -28,3 +28,23 @@ export function utcToLocalInput(date: Date, timeZone: string): string {
     const pad = (n: number) => String(n).padStart(2, '0');
     return `${p.year}-${pad(p.month)}-${pad(p.day)}T${pad(p.hour)}:${pad(p.minute)}`;
 }
+
+const addDays = (date: string, days: number) => {
+    const value = new Date(`${date}T00:00:00.000Z`);
+    value.setUTCDate(value.getUTCDate() + days);
+    return value.toISOString().slice(0, 10);
+};
+
+/** Lundi (AAAA-MM-JJ) de la semaine en cours dans le fuseau donné, et des semaines voisines. */
+export function weekMondays(now: Date, timeZone: string) {
+    const today = utcToLocalInput(now, timeZone).slice(0, 10);
+    const weekday = new Date(`${today}T00:00:00.000Z`).getUTCDay() || 7;
+    const current = addDays(today, 1 - weekday);
+    return { previous: addDays(current, -7), current, next: addDays(current, 7), afterNext: addDays(current, 14) };
+}
+
+/** « du lun. 21/12 au dim. 27/12 » pour la semaine qui commence ce lundi. */
+export function weekLabel(monday: string) {
+    const fmt = (date: string) => { const [, m, d] = date.split('-'); return `${d}/${m}`; };
+    return `du lun. ${fmt(monday)} au dim. ${fmt(addDays(monday, 6))}`;
+}

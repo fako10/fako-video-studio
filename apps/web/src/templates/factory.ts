@@ -1,4 +1,5 @@
-import type { AllPlatform, Brand, Program, Project, VideoTypeInfo } from '../api-client.js';
+import type { AllPlatform, Brand, Program, Project, VideoTypeInfo, WeeklyBatch } from '../api-client.js';
+import { weekLabel, weekMondays } from '../time.js';
 import { escapeHtml, flashHtml, page } from './layout.js';
 
 type Query = { flash?: string; flashType?: string };
@@ -99,7 +100,61 @@ ${flashHtml(o.query ?? {})}${o.error ? `<div class="flash error">${escapeHtml(o.
 
 // ---------- Programmes ----------
 
-export function programsListPage(o: { username: string; project: Project; programs: Program[]; videoTypes: VideoTypeInfo[]; query?: Query }) {
+const BATCH_STATUS: Record<WeeklyBatch['status'], string> = {
+    REQUESTED: '<span class="pill neutral">en attente</span>', RUNNING: '<span class="pill neutral">en cours</span>',
+    DONE: '<span class="pill good">terminée</span>', FAILED: '<span class="pill bad">échec</span>'
+};
+const DAY_NAMES = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
+
+function batchResult(batch: WeeklyBatch, labelOf: (videoType: string) => string) {
+    if (batch.status === 'FAILED') return `<span class="error">${escapeHtml(batch.error ?? 'Erreur inconnue')}</span>`;
+    if (batch.status !== 'DONE') return '<span class="muted">Préparation dans la minute, puis rendu des vidéos.</span>';
+    const s = batch.summary;
+    const parts = [`${s.dispatched ?? 0} vidéo(s) lancée(s)`];
+    if (s.existing) parts.push(`${s.existing} déjà prête(s)`);
+    if (s.tooLate) parts.push(`${s.tooLate} créneau(x) déjà passé(s)`);
+    if (s.failed) parts.push(`<strong>${s.failed} échec(s)</strong>`);
+    const failures = (s.failures ?? []).slice(0, 10).map(f => `<li>${escapeHtml(f.scheduledDate)} ${escapeHtml(f.slotTime)} · ${escapeHtml(labelOf(f.videoType))} : ${escapeHtml(f.reason)}</li>`).join('');
+    return parts.join(' · ') + (failures ? `<ul class="muted">${failures}</ul>` : '');
+}
+
+/** Bloc « Génération de la semaine » : bouton, réglage automatique et derniers lots. */
+export function weeklyBatchSection(o: { project: Project; batches: WeeklyBatch[]; labelOf: (videoType: string) => string; now?: Date }) {
+    const weeks = weekMondays(o.now ?? new Date(), o.project.timezone);
+    const enabled = o.project.weeklyBatchEnabled ?? true;
+    const day = o.project.weeklyBatchDay ?? 6;
+    const time = o.project.weeklyBatchTime ?? '10:00';
+    const rows = o.batches.map(b => {
+        const monday = b.weekStart.slice(0, 10);
+        return `<tr>
+  <td><a href="/admin/quiz-videos?week=${escapeHtml(monday)}">Semaine ${escapeHtml(weekLabel(monday))}</a></td>
+  <td>${b.trigger === 'AUTO' ? 'automatique' : 'bouton'}<br><span class="muted">${escapeHtml(new Date(b.requestedAt).toLocaleString('fr-BE', { timeZone: o.project.timezone }))}</span></td>
+  <td>${BATCH_STATUS[b.status]}</td>
+  <td>${batchResult(b, o.labelOf)}</td>
+</tr>`;
+    }).join('');
+    return `
+<section class="card">
+<h2>Génération de la semaine</h2>
+<p class="muted">Toutes les vidéos de la semaine (lundi → dimanche) sont préparées d'un coup pour les programmes actifs, récap compris, puis attendent votre validation. Relancer une semaine ne refait que les vidéos manquantes ou en échec.</p>
+<form method="post" action="/admin/weekly-batches" class="filters">
+  <label>Semaine<select name="week">
+    <option value="next">Semaine prochaine (${escapeHtml(weekLabel(weeks.next))})</option>
+    <option value="current">Semaine en cours (${escapeHtml(weekLabel(weeks.current))}, créneaux restants)</option>
+  </select></label>
+  <button class="primary" type="submit">Générer la semaine</button>
+</form>
+<form method="post" action="/admin/weekly-batch-settings" class="filters">
+  <label>Génération automatique de la semaine suivante<span class="inline"><input type="checkbox" name="weeklyBatchEnabled" value="true"${enabled ? ' checked' : ''}> activée</span></label>
+  <label>Chaque<select name="weeklyBatchDay">${DAY_NAMES.map((name, i) => `<option value="${i + 1}"${i + 1 === day ? ' selected' : ''}>${name}</option>`).join('')}</select></label>
+  <label>À<input type="time" name="weeklyBatchTime" required value="${escapeHtml(time)}"></label>
+  <button type="submit">Enregistrer</button>
+</form>
+${rows ? `<table><thead><tr><th>Semaine</th><th>Demandée</th><th>État</th><th>Résultat</th></tr></thead><tbody>${rows}</tbody></table>` : '<p class="muted">Aucune génération pour l\'instant.</p>'}
+</section>`;
+}
+
+export function programsListPage(o: { username: string; project: Project; programs: Program[]; videoTypes: VideoTypeInfo[]; batches?: WeeklyBatch[]; query?: Query; now?: Date }) {
     const label = (id: string) => o.videoTypes.find(t => t.id === id)?.label ?? id;
     const rows = o.programs.map(p => `<tr>
   <td><strong>${escapeHtml(p.name)}</strong><br><span class="muted">${escapeHtml(label(p.videoType))}</span></td>
@@ -113,7 +168,9 @@ export function programsListPage(o: { username: string; project: Project; progra
     return page('Programmes', `
 <h1>Programmes — ${escapeHtml(o.project.name)}</h1>
 ${flashHtml(o.query ?? {})}
-<p class="muted">Un programme active un type de vidéo dans ce projet, avec ses créneaux. Les vidéos sont générées à l'avance puis attendent votre validation.</p>
+${weeklyBatchSection({ project: o.project, batches: o.batches ?? [], labelOf: label, now: o.now })}
+<h2>Programmes</h2>
+<p class="muted">Un programme active un type de vidéo dans ce projet, avec ses heures de publication. Ses vidéos sont générées avec la semaine.</p>
 <form method="get" action="/admin/programs/new" class="filters">
   <label>Ajouter un programme<select name="videoType">${o.videoTypes.map(t => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.label)}</option>`).join('')}</select></label>
   <button type="submit">Continuer</button>
@@ -148,10 +205,9 @@ ${flashHtml(o.query ?? {})}${o.error ? `<div class="flash error">${escapeHtml(o.
 <form method="post" action="${p ? `/admin/programs/${escapeHtml(p.id)}` : '/admin/programs'}" class="stack">
   ${p ? '' : `<input type="hidden" name="videoType" value="${escapeHtml(o.videoType.id)}">`}
   <label>Nom<input name="name" required maxlength="200" value="${escapeHtml(p?.name ?? o.videoType.label)}"></label>
-  <label class="inline"><input type="checkbox" name="enabled" value="true"${p?.enabled ? ' checked' : ''}> Actif (génère automatiquement les vidéos)</label>
+  <label class="inline"><input type="checkbox" name="enabled" value="true"${p?.enabled ? ' checked' : ''}> Actif (inclus dans la génération de la semaine)</label>
   <label>Heures de publication<input name="slots" value="${escapeHtml((p?.slots ?? []).join(', '))}" placeholder="09:00, 16:00"><span class="hint">Heures locales (${escapeHtml(o.project.timezone)}), séparées par des virgules.</span></label>
   <fieldset><legend>Jours</legend>${DAYS.map((d, i) => `<label class="inline"><input type="checkbox" name="day_${i + 1}" value="true"${days.includes(i + 1) ? ' checked' : ''}> ${d}</label>`).join('')}</fieldset>
-  <label>Générer combien de jours à l'avance<input type="number" name="leadDays" min="0" max="7" value="${p?.leadDays ?? 1}"><span class="hint">1 = la veille, pour laisser le temps de valider.</span></label>
   <label>Durée minimale (s)<input type="number" name="minDurationSeconds" min="5" max="3600" value="${p?.minDurationSeconds ?? o.videoType.defaultDuration.minSeconds}"></label>
   <label>Durée maximale (s)<input type="number" name="maxDurationSeconds" min="5" max="3600" value="${p?.maxDurationSeconds ?? o.videoType.defaultDuration.maxSeconds}"></label>
   <fieldset><legend>Réseaux sociaux</legend>${PLATFORMS.map(x => `<label class="inline"><input type="checkbox" name="platform_${x}" value="true"${platforms.includes(x) ? ' checked' : ''}> ${PLATFORM_LABELS[x]}</label>`).join('')}</fieldset>
@@ -179,7 +235,6 @@ export function readProgramForm(body: Record<string, string | undefined>) {
         enabled: body.enabled === 'true',
         slots: (body.slots ?? '').split(',').map(v => v.trim()).filter(Boolean),
         daysOfWeek: [1, 2, 3, 4, 5, 6, 7].filter(d => body[`day_${d}`] === 'true'),
-        leadDays: Number(body.leadDays ?? 1),
         minDurationSeconds: Number(body.minDurationSeconds),
         maxDurationSeconds: Number(body.maxDurationSeconds),
         platforms: PLATFORMS.filter(x => body[`platform_${x}`] === 'true')

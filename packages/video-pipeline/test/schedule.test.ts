@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { computeProgramOccurrences, isoDayOfWeek, isValidSlotTime, zonedDateString, zonedTimeToUtc } from '../src/schedule.js';
+import { computeWeekSlots, isoDayOfWeek, isValidSlotTime, mondayOf, weekStartFor, weeklyBatchDueAt, zonedDateString, zonedTimeToUtc } from '../src/schedule.js';
 
 const TZ = 'Europe/Brussels';
 const everyDay = [1, 2, 3, 4, 5, 6, 7];
@@ -33,42 +33,39 @@ test('isValidSlotTime n\'accepte que HH:mm', () => {
     assert.ok(!isValidSlotTime('25:00'));
 });
 
-test('sans avance (leadDays = 0), un créneau futur n\'est pas encore à traiter', () => {
-    const now = zonedTimeToUtc(2026, 1, 15, 8, 59, TZ);
-    assert.equal(computeProgramOccurrences(now, { slots: ['09:00'], daysOfWeek: everyDay, leadDays: 0 }, TZ, 120).filter(o => o.scheduledDate === '2026-01-15').length, 0);
+test('mondayOf et weekStartFor donnent le lundi de la semaine, dans le fuseau du projet', () => {
+    assert.equal(mondayOf('2026-12-17'), '2026-12-14');
+    assert.equal(mondayOf('2026-12-14'), '2026-12-14');
+    assert.equal(mondayOf('2026-12-20'), '2026-12-14');
+    // Dimanche 20/12 à 23:30 à Bruxelles = 22:30 UTC : encore la semaine du 14.
+    const sundayNight = zonedTimeToUtc(2026, 12, 20, 23, 30, TZ);
+    assert.equal(weekStartFor(sundayNight, TZ, 'current'), '2026-12-14');
+    assert.equal(weekStartFor(sundayNight, TZ, 'next'), '2026-12-21');
+    // Lundi 21/12 à 00:30 à Bruxelles = dimanche 23:30 UTC : déjà la semaine du 21.
+    assert.equal(weekStartFor(zonedTimeToUtc(2026, 12, 21, 0, 30, TZ), TZ, 'current'), '2026-12-21');
 });
 
-test('sans avance, un créneau juste passé est à traiter, puis signalé manqué après la marge', () => {
-    const schedule = { slots: ['09:00'], daysOfWeek: everyDay, leadDays: 0 };
-    const justAfter = new Date(zonedTimeToUtc(2026, 1, 15, 9, 0, TZ).getTime() + 10 * 60000);
-    const late = new Date(zonedTimeToUtc(2026, 1, 15, 9, 0, TZ).getTime() + 5 * 3600_000);
-    const today = (now: Date) => computeProgramOccurrences(now, schedule, TZ, 120).filter(o => o.scheduledDate === '2026-01-15');
-    assert.deepEqual(today(justAfter).map(o => o.missed), [false]);
-    assert.deepEqual(today(late).map(o => o.missed), [true]);
+test('computeWeekSlots liste chaque créneau de la semaine dans l\'ordre, avec l\'heure de publication en UTC', () => {
+    const slots = computeWeekSlots('2026-12-21', { slots: ['21:00', '09:00'], daysOfWeek: everyDay }, TZ);
+    assert.equal(slots.length, 14);
+    assert.deepEqual(slots.slice(0, 3).map(s => `${s.scheduledDate} ${s.slotTime}`), ['2026-12-21 09:00', '2026-12-21 21:00', '2026-12-22 09:00']);
+    assert.equal(slots[0].scheduledAt.toISOString(), '2026-12-21T08:00:00.000Z');
+    assert.equal(slots.at(-1)!.scheduledDate, '2026-12-27');
 });
 
-test('avec un jour d\'avance, le créneau de demain est généré dès aujourd\'hui à la même heure', () => {
-    const schedule = { slots: ['16:00'], daysOfWeek: everyDay, leadDays: 1 };
-    const before = zonedTimeToUtc(2026, 1, 15, 15, 59, TZ);
-    const after = zonedTimeToUtc(2026, 1, 15, 16, 0, TZ);
-    assert.ok(!computeProgramOccurrences(before, schedule, TZ, 120).some(o => o.scheduledDate === '2026-01-16'));
-    const occurrence = computeProgramOccurrences(after, schedule, TZ, 120).find(o => o.scheduledDate === '2026-01-16');
-    assert.ok(occurrence);
-    assert.equal(occurrence.missed, false);
-    assert.equal(occurrence.scheduledAt.toISOString(), '2026-01-16T15:00:00.000Z', 'heure de publication prévue, pas heure de génération');
+test('computeWeekSlots respecte les jours actifs (récap du dimanche) et ignore les heures invalides', () => {
+    assert.deepEqual(computeWeekSlots('2026-12-21', { slots: ['18:00'], daysOfWeek: [7] }, TZ).map(s => `${s.scheduledDate} ${s.slotTime}`), ['2026-12-27 18:00']);
+    assert.equal(computeWeekSlots('2026-12-21', { slots: ['9h'], daysOfWeek: everyDay }, TZ).length, 0);
 });
 
-test('les jours désactivés ne produisent aucun créneau (vidéo hebdomadaire du dimanche)', () => {
-    const schedule = { slots: ['18:00'], daysOfWeek: [7], leadDays: 1 };
-    // Samedi 21/11/2026 à 20:00 : le créneau du dimanche 22 est à générer, rien d'autre.
-    const occurrences = computeProgramOccurrences(zonedTimeToUtc(2026, 11, 21, 20, 0, TZ), schedule, TZ, 120);
-    assert.deepEqual(occurrences.map(o => `${o.scheduledDate} ${o.slotTime}`), ['2026-11-22 18:00']);
+test('computeWeekSlots suit le changement d\'heure à l\'intérieur de la semaine', () => {
+    // Semaine du 23/03/2026 : passage à l'heure d'été le dimanche 29.
+    const slots = computeWeekSlots('2026-03-23', { slots: ['09:00'], daysOfWeek: [1, 7] }, TZ);
+    assert.deepEqual(slots.map(s => s.scheduledAt.toISOString()), ['2026-03-23T08:00:00.000Z', '2026-03-29T07:00:00.000Z']);
 });
 
-test('après une longue panne, les créneaux dépassés sont signalés manqués au lieu d\'être produits en masse', () => {
-    const schedule = { slots: ['09:00', '16:00', '21:00'], daysOfWeek: everyDay, leadDays: 0 };
-    const occurrences = computeProgramOccurrences(zonedTimeToUtc(2026, 1, 15, 23, 30, TZ), schedule, TZ, 120);
-    const today = occurrences.filter(o => o.scheduledDate === '2026-01-15');
-    assert.equal(today.length, 3);
-    assert.ok(today.every(o => o.missed));
+test('weeklyBatchDueAt : par défaut le samedi à 10:00 qui précède la semaine concernée', () => {
+    assert.equal(weeklyBatchDueAt('2026-12-21', { weeklyBatchDay: 6, weeklyBatchTime: '10:00' }, TZ).toISOString(), '2026-12-19T09:00:00.000Z');
+    assert.equal(weeklyBatchDueAt('2026-12-21', { weeklyBatchDay: 1, weeklyBatchTime: '07:30' }, TZ).toISOString(), '2026-12-14T06:30:00.000Z');
+    assert.equal(weeklyBatchDueAt('2026-12-21', { weeklyBatchDay: 7, weeklyBatchTime: '22:00' }, TZ).toISOString(), '2026-12-20T21:00:00.000Z');
 });

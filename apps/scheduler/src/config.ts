@@ -9,11 +9,11 @@ function positiveInteger(name: string, fallback: number): number {
     return value;
 }
 
-// Les créneaux, jours et fuseaux sont désormais définis par programme et par projet, en base.
+// Les créneaux, jours et fuseaux sont définis par programme et par projet, en base ; le jour et
+// l'heure de la génération hebdomadaire aussi (Project.weeklyBatchDay / weeklyBatchTime).
 export function loadSchedulerConfig(): SchedulerConfig {
     return {
-        graceMinutes: positiveInteger('SCHEDULER_GRACE_MINUTES', 120),
-        maxPendingJobs: positiveInteger('SCHEDULER_MAX_PENDING_JOBS', 10)
+        minLeadMinutes: positiveInteger('SCHEDULER_MIN_LEAD_MINUTES', 30)
     };
 }
 

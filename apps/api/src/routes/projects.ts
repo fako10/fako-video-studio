@@ -4,7 +4,7 @@ import type { Prisma, PrismaClient } from '@prisma/client';
 import { verifiedFactsSchema } from '@fako/video-jobs';
 
 type Settings = { width?: number; height?: number; fps?: number; videosPerDay?: number; publicationEnabled?: boolean; humanValidationRequired?: boolean };
-type ProjectBody = { brandId?: string | null; language?: string | null; timezone?: string; contentSource?: string | null; brandOverrides?: Prisma.InputJsonObject; name: string; description?: string | null; slug?: string | null; website?: string | null; category?: string | null; languages?: string[]; objective?: string | null; editorialInstructions?: string; verifiedFacts?: { id: string; text: string; source: string; kind?: 'BUSINESS' | 'ROAD_RULE' }[]; settings?: Settings };
+type ProjectBody = { brandId?: string | null; language?: string | null; timezone?: string; contentSource?: string | null; brandOverrides?: Prisma.InputJsonObject; weeklyBatchEnabled?: boolean; weeklyBatchDay?: number; weeklyBatchTime?: string; name: string; description?: string | null; slug?: string | null; website?: string | null; category?: string | null; languages?: string[]; objective?: string | null; editorialInstructions?: string; verifiedFacts?: { id: string; text: string; source: string; kind?: 'BUSINESS' | 'ROAD_RULE' }[]; settings?: Settings };
 const settingsSchema = {
     type: 'object', additionalProperties: false,
     properties: {
@@ -31,7 +31,10 @@ const properties = {
     language: { anyOf: [{ type: 'string', pattern: '^[a-z]{2}$' }, { type: 'null' }] },
     timezone: { type: 'string', minLength: 1, maxLength: 64, pattern: '^[A-Za-z_]+(?:/[A-Za-z_+-]+)*$' },
     contentSource: { anyOf: [{ type: 'string', pattern: '^[a-z][a-z0-9-]{1,49}$' }, { type: 'null' }] },
-    brandOverrides: { type: 'object' }
+    brandOverrides: { type: 'object' },
+    weeklyBatchEnabled: { type: 'boolean' },
+    weeklyBatchDay: { type: 'integer', minimum: 1, maximum: 7 },
+    weeklyBatchTime: { type: 'string', pattern: '^([01]\\d|2[0-3]):[0-5]\\d$' }
 };
 const params = { type: 'object', required: ['id'], additionalProperties: false, properties: { id: { type: 'string', format: 'uuid' } } };
 

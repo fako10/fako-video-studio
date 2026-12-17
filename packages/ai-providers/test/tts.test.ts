@@ -32,6 +32,14 @@ test('Only definite rate limits retry; errors never expose response body or secr
     }
     await assert.rejects(new ElevenLabsProvider('secret', async () => { throw new Error('secret'); }).synthesize(input), /TTS_OUTCOME_UNKNOWN/);
 });
+test('ElevenLabs rejection keeps only the technical status code of the reason, never the free text', async () => {
+    const body = JSON.stringify({ detail: { status: 'voice_not_found', message: 'private upstream details' } });
+    const provider = new ElevenLabsProvider('secret', async () => new Response(body, { status: 400 }));
+    await assert.rejects(provider.synthesize(input), (error: unknown) => error instanceof TTSError && error.message === 'TTS_HTTP_400'
+        && error.detail === 'voice_not_found' && error.summary === 'TTS_HTTP_400 (voice_not_found)' && !error.summary.includes('private'));
+    const odd = new ElevenLabsProvider('secret', async () => new Response(JSON.stringify({ detail: { status: 'Not a code <b>' } }), { status: 400 }));
+    await assert.rejects(odd.synthesize(input), (error: unknown) => error instanceof TTSError && error.detail === undefined && error.summary === 'TTS_HTTP_400');
+});
 test('Local storage rejects traversal, symlinks and overwrite, preserving existing files', async () => {
     const root = await mkdtemp(join(tmpdir(), 'fako-storage-test-'));
     const storage = new LocalAudioStorage(root);

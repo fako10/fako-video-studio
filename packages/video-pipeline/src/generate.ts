@@ -69,7 +69,7 @@ export async function generateVideo(prisma: PrismaClient, id: string, deps: Rend
     } catch (error) {
         const retryable = error instanceof TTSError && error.retryable;
         const retry = retryable && options.attempt < options.maxAttempts;
-        const code = error instanceof TTSError ? error.code : error instanceof Error ? error.message.slice(0, 200) : 'QUIZ_VIDEO_PROCESSING_ERROR';
+        const code = error instanceof TTSError ? error.summary : error instanceof Error ? error.message.slice(0, 200) : 'QUIZ_VIDEO_PROCESSING_ERROR';
         await prisma.video.update({ where: { id }, data: { status: retry ? 'PENDING' : 'FAILED', errorMessage: code, finishedAt: retry ? null : new Date() } });
         if (!retry) throw new UnrecoverableError(code);
         throw error;

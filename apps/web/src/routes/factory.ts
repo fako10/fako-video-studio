@@ -115,8 +115,10 @@ export const factoryRoutes: FastifyPluginAsync<{
     app.get<{ Querystring: Query }>('/admin/programs', async (request, reply) => {
         try {
             const projectId = await resolveProjectId(request);
-            const [project, programs, videoTypes] = await Promise.all([apiClient.getProject(projectId), apiClient.listPrograms(projectId), apiClient.listVideoTypes()]);
-            return reply.type('text/html').send(programsListPage({ username: user(request), project, programs, videoTypes, query: request.query }));
+            const [project, programs, videoTypes, batches] = await Promise.all([
+                apiClient.getProject(projectId), apiClient.listPrograms(projectId), apiClient.listVideoTypes(), apiClient.listWeeklyBatches(projectId)
+            ]);
+            return reply.type('text/html').send(programsListPage({ username: user(request), project, programs, videoTypes, batches, query: request.query }));
         } catch (error) { return fail(request, reply, error); }
     });
     app.get<{ Querystring: { videoType?: string } }>('/admin/programs/new', async (request, reply) => {
@@ -164,6 +166,31 @@ export const factoryRoutes: FastifyPluginAsync<{
             const program = await apiClient.getProgram(request.params.id);
             await apiClient.updateProgram(program.id, { enabled: !program.enabled });
             return flash(reply, '/admin/programs', program.enabled ? `« ${program.name} » désactivé.` : `« ${program.name} » activé.`);
+        } catch (error) { return flash(reply, '/admin/programs', errorMessage(error), true); }
+    });
+
+    // ---------- Génération de la semaine ----------
+    app.post<{ Body: Body }>('/admin/weekly-batches', async (request, reply) => {
+        try {
+            const week = request.body.week === 'current' ? 'current' : 'next';
+            const batch = await apiClient.requestWeeklyBatch(await resolveProjectId(request), week, user(request));
+            const message = batch.status === 'RUNNING'
+                ? 'Cette semaine est déjà en cours de génération.'
+                : 'Génération demandée : les vidéos seront préparées dans la minute, puis rendues une à une. Suivez l\'avancement ici ou dans « Vidéos ».';
+            return flash(reply, '/admin/programs', message);
+        } catch (error) { return flash(reply, '/admin/programs', errorMessage(error), true); }
+    });
+    app.post<{ Body: Body }>('/admin/weekly-batch-settings', async (request, reply) => {
+        try {
+            const day = Number(request.body.weeklyBatchDay);
+            const time = (request.body.weeklyBatchTime ?? '').trim().slice(0, 5);
+            if (!Number.isInteger(day) || day < 1 || day > 7 || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) {
+                return flash(reply, '/admin/programs', 'Jour ou heure de génération invalide.', true);
+            }
+            await apiClient.updateWeeklyBatchSettings(await resolveProjectId(request), {
+                weeklyBatchEnabled: request.body.weeklyBatchEnabled === 'true', weeklyBatchDay: day, weeklyBatchTime: time
+            });
+            return flash(reply, '/admin/programs', request.body.weeklyBatchEnabled === 'true' ? 'Génération automatique enregistrée.' : 'Génération automatique désactivée.');
         } catch (error) { return flash(reply, '/admin/programs', errorMessage(error), true); }
     });
 

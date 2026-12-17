@@ -27,18 +27,18 @@ export const factorySeed = {
 } as const;
 
 // Programme type d'un projet : concept le matin, quiz l'après-midi, invitation le soir, récap le dimanche.
-// Générés la veille (leadDays = 1) pour laisser le temps de valider.
+// Générés par semaine entière (génération hebdomadaire du projet), puis validés un par un.
 function defaultPrograms(language: string) {
     const hashtags = language === 'nl' ? ['rijbewijs', 'theorie', 'verkeersregels'] : ['permis', 'codedelaroute', 'examen'];
     return [
-        { videoType: 'explain-concept', name: 'Explication d\'un concept', slots: ['09:00'], minDurationSeconds: 30, maxDurationSeconds: 60, leadDays: 1,
+        { videoType: 'explain-concept', name: 'Explication d\'un concept', slots: ['09:00'], minDurationSeconds: 30, maxDurationSeconds: 60,
             params: { themes: [], allowGeneralKnowledge: false, country: 'Belgique', hashtags, captionIntro: '', ctaHeading: '', ctaText: '' } },
-        { videoType: 'daily-quiz', name: 'Quiz du jour', slots: ['16:00'], minDurationSeconds: 30, maxDurationSeconds: 60, leadDays: 1,
+        { videoType: 'daily-quiz', name: 'Quiz du jour', slots: ['16:00'], minDurationSeconds: 30, maxDurationSeconds: 60,
             params: { hashtags: [...hashtags, 'quiz'], captionIntro: '' } },
-        { videoType: 'group-invite', name: 'Invitation au groupe', slots: ['21:00'], minDurationSeconds: 20, maxDurationSeconds: 40, leadDays: 1,
+        { videoType: 'group-invite', name: 'Invitation au groupe', slots: ['21:00'], minDurationSeconds: 20, maxDurationSeconds: 40,
             params: { ctaUrl: '', useAi: true, hashtags, captionIntro: '' } },
         // Vidéo longue : pas de Shorts YouTube (limités à 3 min) ; diffusée en vidéo classique et sur Facebook.
-        { videoType: 'weekly-recap', name: 'Récap hebdomadaire', slots: ['18:00'], daysOfWeek: [7], minDurationSeconds: 360, maxDurationSeconds: 600, leadDays: 1,
+        { videoType: 'weekly-recap', name: 'Récap hebdomadaire', slots: ['18:00'], daysOfWeek: [7], minDurationSeconds: 360, maxDurationSeconds: 600,
             platforms: ['YOUTUBE', 'FACEBOOK'] as SocialPlatform[], params: { conceptCount: 5, quizCount: 14, hashtags, captionIntro: '' } }
     ];
 }

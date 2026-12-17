@@ -73,7 +73,8 @@ vérifie les services. Pour changer de branche : `deploy.sh <branche>`.
 
 Le serveur démarre en **simulation** : questions, voix et réseaux sociaux simulés, aucun coût.
 Pour tester : dans l'admin, renseigner une voix (n'importe quel identifiant en simulation) dans
-Projets, puis activer un programme dans Programmes.
+Projets, activer les programmes voulus dans Programmes, puis cliquer sur « Générer la semaine ».
+Les vidéos de toute la semaine sont préparées dans la minute, puis rendues une à une.
 
 Pour passer en réel, dans `/etc/fako/fako.env` puis redémarrer les services :
 

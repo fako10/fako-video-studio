@@ -47,6 +47,11 @@ model Project {
   objective   String?         @db.VarChar(5000)
   editorialInstructions String @default("") @db.Text
   verifiedFacts Json @default("[]")
+  // Génération hebdomadaire : chaque semaine, à ce jour (1 = lundi … 7 = dimanche) et cette heure
+  // locale, toutes les vidéos de la semaine suivante (lundi → dimanche) sont générées d'un coup.
+  weeklyBatchEnabled Boolean    @default(true)
+  weeklyBatchDay     Int        @default(6)
+  weeklyBatchTime    String     @default("10:00") @db.VarChar(5)
   createdAt   DateTime        @default(now())
   updatedAt   DateTime        @updatedAt
   settings    ProjectSettings?
@@ -58,6 +63,7 @@ model Project {
   socialAccounts SocialAccount[]
   socialOAuthStates SocialOAuthState[]
   socialPublications SocialPublication[]
+  weeklyBatches WeeklyBatch[]
 }
 
 enum VideoJobStatus {
@@ -345,8 +351,6 @@ model Program {
   daysOfWeek  Int[]    @default([1, 2, 3, 4, 5, 6, 7])
   minDurationSeconds Int @default(30)
   maxDurationSeconds Int @default(60)
-  // Nombre de jours d'avance avec lequel les vidéos sont générées (0 = à l'heure du créneau).
-  leadDays    Int      @default(1)
   platforms   SocialPlatform[] @default([])
   // Paramètres propres au type de vidéo, validés par le schéma du module.
   params      Json     @default("{}")
@@ -563,4 +567,37 @@ model VideoPublicLink {
 
   @@index([videoId])
   @@index([expiresAt])
+}
+
+enum WeeklyBatchStatus {
+  REQUESTED
+  RUNNING
+  DONE
+  FAILED
+}
+
+enum WeeklyBatchTrigger {
+  AUTO
+  MANUAL
+}
+
+// Une génération groupée des vidéos d'une semaine (lundi → dimanche) pour un projet. Demandée par
+// l'admin (MANUAL) ou par le planificateur au jour prévu (AUTO), puis exécutée par le planificateur.
+// Relancer une semaine ne refait que les créneaux manquants ou en échec.
+model WeeklyBatch {
+  id          String             @id @default(uuid()) @db.Uuid
+  projectId   String             @db.Uuid
+  project     Project            @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  weekStart   DateTime           @db.Date
+  trigger     WeeklyBatchTrigger
+  status      WeeklyBatchStatus  @default(REQUESTED)
+  requestedBy String?            @db.VarChar(200)
+  summary     Json               @default("{}")
+  error       String?            @db.VarChar(2000)
+  requestedAt DateTime           @default(now())
+  startedAt   DateTime?
+  finishedAt  DateTime?
+
+  @@index([projectId, weekStart])
+  @@index([status, requestedAt])
 }

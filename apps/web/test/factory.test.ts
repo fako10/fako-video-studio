@@ -34,14 +34,14 @@ test('création d\'un programme : créneaux, jours, réseaux et paramètres du t
 
         const created = await app.inject({ method: 'POST', url: '/admin/programs', cookies, payload: {
             videoType: 'group-invite', name: 'Invitation', enabled: 'true', slots: '21:00, 08:30', day_1: 'true', day_7: 'true',
-            leadDays: '1', minDurationSeconds: '20', maxDurationSeconds: '40', platform_TIKTOK: 'true', platform_YOUTUBE: 'true',
+            minDurationSeconds: '20', maxDurationSeconds: '40', platform_TIKTOK: 'true', platform_YOUTUBE: 'true',
             param_ctaUrl: 'https://rijpermis.be/groupes', param_hashtags: 'permis\nrijbewijs', param_captionIntro: ''
         } });
         assert.equal(created.statusCode, 302);
         const call = apiClient.programCalls.find(c => c.method === 'create')!;
         assert.equal(call.projectId, 'proj-1');
         assert.deepEqual(call.input, {
-            name: 'Invitation', enabled: true, slots: ['21:00', '08:30'], daysOfWeek: [1, 7], leadDays: 1, minDurationSeconds: 20, maxDurationSeconds: 40,
+            name: 'Invitation', enabled: true, slots: ['21:00', '08:30'], daysOfWeek: [1, 7], minDurationSeconds: 20, maxDurationSeconds: 40,
             platforms: ['TIKTOK', 'YOUTUBE'], videoType: 'group-invite',
             params: { ctaUrl: 'https://rijpermis.be/groupes', useAi: false, hashtags: ['permis', 'rijbewijs'], captionIntro: '' }
         });
@@ -115,5 +115,41 @@ test('valider et programmer : une erreur de l\'API est affichée sans rien casse
         assert.match(decodeURIComponent(post.headers.location as string), /Compte non connecté.*flashType=error/);
         const missingDate = await app.inject({ method: 'POST', url: '/admin/quiz-videos/vid-1/approve-and-schedule', cookies, payload: { caption: 'x', 'account_social-1': 'true' } });
         assert.match(decodeURIComponent(missingDate.headers.location as string), /Choisissez la date/);
+    } finally { await app.close(); }
+});
+
+test('page Programmes : bouton « Générer la semaine », réglage automatique et derniers lots', async () => {
+    const { app, apiClient } = await buildTestApp();
+    apiClient.weeklyBatches = [{
+        id: 'batch-0', projectId: 'proj-1', weekStart: '2026-12-21T00:00:00.000Z', trigger: 'AUTO', status: 'DONE', requestedBy: null, error: null,
+        requestedAt: '2026-12-19T09:00:00.000Z', startedAt: null, finishedAt: null,
+        summary: { dispatched: 20, existing: 0, failed: 1, tooLate: 0, failures: [{ scheduledDate: '2026-12-21', slotTime: '09:00', videoType: 'daily-quiz', reason: 'AI text generation is not configured' }] }
+    }];
+    try {
+        const cookies = await loginAndGetCookie(app);
+        const page = await app.inject({ url: '/admin/programs', cookies });
+        assert.equal(page.statusCode, 200);
+        assert.match(page.body, /Générer la semaine/);
+        assert.match(page.body, /name="weeklyBatchDay"[\s\S]*<option value="6" selected>samedi/);
+        assert.match(page.body, /value="10:00"/);
+        assert.match(page.body, /20 vidéo\(s\) lancée\(s\)/);
+        assert.match(page.body, /1 échec\(s\)/);
+        assert.match(page.body, /Quiz du jour : AI text generation is not configured/);
+        assert.match(page.body, /href="\/admin\/quiz-videos\?week=2026-12-21"/);
+        assert.doesNotMatch(page.body, /leadDays/);
+
+        const requested = await app.inject({ method: 'POST', url: '/admin/weekly-batches', cookies, payload: { week: 'current' } });
+        assert.equal(requested.statusCode, 302);
+        assert.match(decodeURIComponent(requested.headers.location as string), /Génération demandée/);
+        assert.deepEqual(apiClient.weeklyBatchCalls, [{ projectId: 'proj-1', week: 'current', requestedBy: 'admin' }]);
+        await app.inject({ method: 'POST', url: '/admin/weekly-batches', cookies, payload: { week: 'anything' } });
+        assert.equal(apiClient.weeklyBatchCalls[1].week, 'next', 'valeur inconnue : semaine prochaine');
+
+        const saved = await app.inject({ method: 'POST', url: '/admin/weekly-batch-settings', cookies, payload: { weeklyBatchDay: '7', weeklyBatchTime: '20:30' } });
+        assert.equal(saved.statusCode, 302);
+        assert.deepEqual(apiClient.weeklySettingsCalls, [{ id: 'proj-1', input: { weeklyBatchEnabled: false, weeklyBatchDay: 7, weeklyBatchTime: '20:30' } }]);
+        const invalid = await app.inject({ method: 'POST', url: '/admin/weekly-batch-settings', cookies, payload: { weeklyBatchEnabled: 'true', weeklyBatchDay: '9', weeklyBatchTime: '10:00' } });
+        assert.match(decodeURIComponent(invalid.headers.location as string), /invalide/);
+        assert.equal(apiClient.weeklySettingsCalls.length, 1);
     } finally { await app.close(); }
 });

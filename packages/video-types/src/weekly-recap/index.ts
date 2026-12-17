@@ -52,11 +52,16 @@ export const weeklyRecap: VideoTypeModule<WeeklyRecapParams> = {
 
     async prepare(context, deps) {
         const { prisma, project, params } = context;
-        const periodEnd = new Date();
-        const periodStart = new Date(periodEnd.getTime() - WEEK_MS);
+        // Dans un lot hebdomadaire, le récap reprend les vidéos programmées la même semaine (elles
+        // viennent d'être préparées, avant le récap) ; sinon, celles produites les 7 derniers jours.
+        const periodEnd = context.week ? new Date(`${context.week.end}T23:59:59.999Z`) : new Date();
+        const periodStart = context.week ? new Date(`${context.week.start}T00:00:00.000Z`) : new Date(periodEnd.getTime() - WEEK_MS);
         const weekVideos = await prisma.video.findMany({
-            where: { projectId: project.id, createdAt: { gte: periodStart }, videoType: { in: [EXPLAIN_CONCEPT, DAILY_QUIZ] },
-                status: { in: ['WAITING_APPROVAL', 'COMPLETED'] }, validationStatus: { not: 'REJECTED' } },
+            where: context.week
+                ? { projectId: project.id, videoType: { in: [EXPLAIN_CONCEPT, DAILY_QUIZ] }, status: { not: 'FAILED' }, validationStatus: { not: 'REJECTED' },
+                    scheduledSlot: { scheduledDate: { gte: periodStart, lte: new Date(`${context.week.end}T00:00:00.000Z`) } } }
+                : { projectId: project.id, createdAt: { gte: periodStart }, videoType: { in: [EXPLAIN_CONCEPT, DAILY_QUIZ] },
+                    status: { in: ['WAITING_APPROVAL', 'COMPLETED'] }, validationStatus: { not: 'REJECTED' } },
             orderBy: { createdAt: 'asc' }
         });
 

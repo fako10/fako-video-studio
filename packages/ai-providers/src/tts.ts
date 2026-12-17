@@ -3,7 +3,21 @@ export type TTSInput = { text: string; language: string; voiceId: string; model:
 export type TTSOutput = { bytes: Buffer; mimeType: string; extension: 'mp3' | 'wav'; usage?: { characters?: number; requestId?: string; cacheHit?: boolean } };
 export interface TTSProvider { readonly name: string; synthesize(input: TTSInput): Promise<TTSOutput> }
 export class TTSError extends Error {
-    constructor(public readonly code: string, public readonly retryable = false) { super(code); }
+    /** Motif court renvoyé par le fournisseur (par ex. « voice_not_found »), jamais le corps brut. */
+    public detail?: string;
+    constructor(public readonly code: string, public readonly retryable = false, detail?: string) { super(code); this.detail = detail; }
+    /** Code et motif, pour l'admin : « TTS_HTTP_400 (voice_not_found) ». */
+    get summary() { return this.detail ? `${this.code} (${this.detail})` : this.code; }
+}
+
+// ElevenLabs renvoie {"detail": {"status": "voice_not_found", "message": "..."}}. Seul le statut,
+// un identifiant technique, est conservé : le message libre et le reste du corps ne sortent jamais.
+async function providerReason(response: Response): Promise<string | undefined> {
+    try {
+        const text = (await response.text()).slice(0, 4096);
+        const status = (JSON.parse(text) as { detail?: { status?: unknown } })?.detail?.status;
+        return typeof status === 'string' && /^[a-z][a-z0-9_]{0,59}$/.test(status) ? status : undefined;
+    } catch { return undefined; }
 }
 export class ElevenLabsProvider implements TTSProvider {
     readonly name = 'elevenlabs';
@@ -21,7 +35,7 @@ export class ElevenLabsProvider implements TTSProvider {
             });
         } catch { throw new TTSError('TTS_OUTCOME_UNKNOWN'); }
         // Only a definite rate-limit rejection is automatically retried. Network/5xx outcomes may have been billed.
-        if (!response.ok) throw new TTSError(`TTS_HTTP_${response.status}`, response.status === 429);
+        if (!response.ok) throw new TTSError(`TTS_HTTP_${response.status}`, response.status === 429, await providerReason(response));
         if (!response.headers.get('content-type')?.includes('audio/')) throw new TTSError('TTS_INVALID_CONTENT');
         if (!response.body) throw new TTSError('TTS_EMPTY_AUDIO');
         const chunks: Buffer[] = []; let size = 0;

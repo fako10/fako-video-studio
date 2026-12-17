@@ -1,5 +1,5 @@
 import { createPrismaClient } from '@fako/db';
-import { runProgramsTick } from '@fako/video-pipeline';
+import { runWeeklyBatchTick } from '@fako/video-pipeline';
 import { loadRequestDeps, loadSchedulerConfig } from './config.js';
 import { logger } from './logger.js';
 
@@ -17,12 +17,13 @@ async function tick() {
     if (ticking) return;
     ticking = true;
     try {
-        const outcomes = await runProgramsTick(prisma, deps, config);
-        for (const outcome of outcomes) {
-            const context = { programId: outcome.programId, videoType: outcome.videoType, scheduledDate: outcome.scheduledDate, slotTime: outcome.slotTime, language: outcome.language };
-            if (outcome.status === 'FAILED') logger.error({ ...context, reason: outcome.reason }, 'Scheduler slot failed');
-            else if (outcome.status === 'SKIPPED') logger.warn({ ...context, reason: outcome.reason }, 'Scheduler slot skipped');
-            else if (outcome.status === 'DISPATCHED') logger.info({ ...context, videoId: outcome.videoId }, 'Scheduler slot dispatched');
+        for (const { batch, summary, slots } of await runWeeklyBatchTick(prisma, deps, config)) {
+            const context = { batchId: batch.id, projectId: batch.projectId, weekStart: batch.weekStart.toISOString().slice(0, 10), trigger: batch.trigger };
+            for (const slot of slots.filter(s => s.status === 'FAILED')) {
+                logger.error({ ...context, programId: slot.programId, videoType: slot.videoType, scheduledDate: slot.scheduledDate, slotTime: slot.slotTime, reason: slot.reason }, 'Weekly batch slot failed');
+            }
+            if (batch.status === 'FAILED') logger.error({ ...context, reason: batch.error }, 'Weekly batch failed');
+            else logger.info({ ...context, ...summary, failures: undefined }, 'Weekly batch done');
         }
     } catch (error) {
         logger.error({ err: error instanceof Error ? error.message : String(error) }, 'Scheduler tick failed; will retry on the next tick');

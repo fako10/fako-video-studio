@@ -1,4 +1,5 @@
 import type { QuizVideo, QuizVideoListFilters } from '../api-client.js';
+import { weekLabel, weekMondays } from '../time.js';
 import { escapeHtml, flashHtml, page } from './layout.js';
 
 const STATUS_LABELS: Record<string, string> = {
@@ -23,8 +24,22 @@ export function videoSubject(video: QuizVideo): string {
 }
 
 export function quizVideoListPage(options: {
-    username: string; quizVideos: QuizVideo[]; total: number; filters: QuizVideoListFilters; query?: { flash?: string; flashType?: string };
+    username: string; quizVideos: QuizVideo[]; total: number; filters: QuizVideoListFilters; timezone?: string; query?: { flash?: string; flashType?: string }; now?: Date;
 }): string {
+    const timezone = options.timezone ?? 'Europe/Brussels';
+    const weeks = weekMondays(options.now ?? new Date(), timezone);
+    const weekOptions = [
+        { value: weeks.previous, label: `Semaine dernière (${weekLabel(weeks.previous)})` },
+        { value: weeks.current, label: `Cette semaine (${weekLabel(weeks.current)})` },
+        { value: weeks.next, label: `Semaine prochaine (${weekLabel(weeks.next)})` },
+        { value: weeks.afterNext, label: `Dans 2 semaines (${weekLabel(weeks.afterNext)})` }
+    ];
+    if (options.filters.week && !weekOptions.some(w => w.value === options.filters.week)) {
+        weekOptions.push({ value: options.filters.week, label: `Semaine ${weekLabel(options.filters.week)}` });
+    }
+    const plannedAt = (video: QuizVideo) => video.scheduledSlot?.scheduledAt
+        ? new Date(video.scheduledSlot.scheduledAt).toLocaleString('fr-BE', { timeZone: timezone, weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+        : '—';
     const { quizVideos, total, filters } = options;
     const limit = filters.limit ?? 20;
     const offset = filters.offset ?? 0;
@@ -35,6 +50,7 @@ export function quizVideoListPage(options: {
         if (merged.status) params.set('status', merged.status);
         if (merged.videoType) params.set('videoType', merged.videoType);
         if (merged.date) params.set('date', merged.date);
+        if (merged.week) params.set('week', merged.week);
         params.set('offset', String(merged.offset ?? 0));
         return params.toString();
     };
@@ -44,7 +60,8 @@ export function quizVideoListPage(options: {
       <td data-label="Langue">${escapeHtml(video.language.toUpperCase())}</td>
       <td data-label="Type">${escapeHtml(VIDEO_TYPE_LABELS[video.videoType ?? 'daily-quiz'] ?? video.videoType)}${video.program ? `<br><span class="muted">${escapeHtml(video.program.name)}</span>` : ''}</td>
       <td data-label="Sujet">${escapeHtml(videoSubject(video))}</td>
-      <td data-label="Générée le">${escapeHtml(new Date(video.createdAt).toLocaleString('fr-BE'))}</td>
+      <td data-label="Publication prévue">${escapeHtml(plannedAt(video))}</td>
+      <td data-label="Générée le">${escapeHtml(new Date(video.createdAt).toLocaleString('fr-BE', { timeZone: timezone }))}</td>
       <td data-label="Durée">${video.durationSeconds ? `${video.durationSeconds.toFixed(1)} s` : '—'}</td>
       <td data-label="Statut">${statusPill(video.status)}</td>
       <td data-label="Action"><a href="/admin/quiz-videos/${video.id}">Consulter</a>${video.fileKey ? ` · <a href="/admin/quiz-videos/${video.id}/download" download>Télécharger</a>` : ''}</td>
@@ -73,13 +90,19 @@ ${flashHtml(options.query ?? {})}
       ${Object.entries(VIDEO_TYPE_LABELS).map(([value, label]) => `<option value="${value}" ${filters.videoType === value ? 'selected' : ''}>${escapeHtml(label)}</option>`).join('')}
     </select>
   </label>
-  <label>Date<input type="date" name="date" value="${escapeHtml(filters.date ?? '')}"></label>
+  <label>Semaine de publication
+    <select name="week">
+      <option value="">Toutes</option>
+      ${weekOptions.map(w => `<option value="${escapeHtml(w.value)}" ${filters.week === w.value ? 'selected' : ''}>${escapeHtml(w.label)}</option>`).join('')}
+    </select>
+  </label>
+  <label>Générée le<input type="date" name="date" value="${escapeHtml(filters.date ?? '')}"></label>
   <button type="submit">Filtrer</button>
 </form>
 
 <table>
-  <thead><tr><th>Aperçu</th><th>Langue</th><th>Type</th><th>Sujet</th><th>Générée le</th><th>Durée</th><th>Statut</th><th></th></tr></thead>
-  <tbody>${rows || `<tr><td colspan="8" style="text-align:center; color:var(--muted);">Aucune vidéo ne correspond à ces filtres.</td></tr>`}</tbody>
+  <thead><tr><th>Aperçu</th><th>Langue</th><th>Type</th><th>Sujet</th><th>Publication prévue</th><th>Générée le</th><th>Durée</th><th>Statut</th><th></th></tr></thead>
+  <tbody>${rows || `<tr><td colspan="9" style="text-align:center; color:var(--muted);">Aucune vidéo ne correspond à ces filtres.</td></tr>`}</tbody>
 </table>
 
 <div class="pagination">

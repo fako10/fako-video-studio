@@ -34,7 +34,7 @@ const SLOT_TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 export function isValidSlotTime(value: string) { return SLOT_TIME.test(value); }
 
-function addDays(date: string, days: number) {
+export function addDays(date: string, days: number) {
     const value = new Date(`${date}T00:00:00.000Z`);
     value.setUTCDate(value.getUTCDate() + days);
     return value.toISOString().slice(0, 10);
@@ -46,29 +46,45 @@ export function isoDayOfWeek(date: string) {
     return day === 0 ? 7 : day;
 }
 
-export type ProgramSchedule = { slots: string[]; daysOfWeek: number[]; leadDays: number };
-export type SlotOccurrence = { scheduledDate: string; slotTime: string; scheduledAt: Date; missed: boolean };
+/** Lundi de la semaine qui contient cette date calendaire. */
+export function mondayOf(date: string) {
+    return addDays(date, 1 - isoDayOfWeek(date));
+}
 
-// Occurrences d'un programme à traiter maintenant. Chaque créneau (date, heure locale) devient
-// « à générer » `leadDays` jours avant son heure de publication, pour laisser le temps de valider.
-// Un créneau dont l'heure est dépassée de plus de `graceMinutes` est signalé « manqué » au lieu
-// d'être généré en retard : un redémarrage après une panne ne doit jamais créer une avalanche de vidéos.
-export function computeProgramOccurrences(now: Date, schedule: ProgramSchedule, timeZone: string, graceMinutes: number): SlotOccurrence[] {
-    const today = zonedDateString(now, timeZone);
-    const leadMs = schedule.leadDays * 24 * 3600 * 1000;
+export type WeekChoice = 'current' | 'next';
+
+/** Lundi de la semaine en cours ou de la suivante, dans le fuseau du projet. */
+export function weekStartFor(now: Date, timeZone: string, which: WeekChoice) {
+    const monday = mondayOf(zonedDateString(now, timeZone));
+    return which === 'next' ? addDays(monday, 7) : monday;
+}
+
+export type ProgramSchedule = { slots: string[]; daysOfWeek: number[] };
+export type SlotOccurrence = { scheduledDate: string; slotTime: string; scheduledAt: Date };
+
+/** Tous les créneaux d'un programme dans la semaine qui commence ce lundi, dans l'ordre chronologique. */
+export function computeWeekSlots(weekStart: string, schedule: ProgramSchedule, timeZone: string): SlotOccurrence[] {
     const occurrences: SlotOccurrence[] = [];
-    for (let offset = -1; offset <= schedule.leadDays; offset++) {
-        const scheduledDate = addDays(today, offset);
+    for (let offset = 0; offset < 7; offset++) {
+        const scheduledDate = addDays(weekStart, offset);
         if (!schedule.daysOfWeek.includes(isoDayOfWeek(scheduledDate))) continue;
         const [year, month, day] = scheduledDate.split('-').map(Number);
-        for (const slotTime of schedule.slots) {
+        for (const slotTime of [...schedule.slots].sort()) {
             if (!isValidSlotTime(slotTime)) continue;
             const [hour, minute] = slotTime.split(':').map(Number);
-            const scheduledAt = zonedTimeToUtc(year, month, day, hour, minute, timeZone);
-            if (scheduledAt.getTime() - leadMs > now.getTime()) continue;
-            const lateMinutes = (now.getTime() - scheduledAt.getTime()) / 60000;
-            occurrences.push({ scheduledDate, slotTime, scheduledAt, missed: lateMinutes > graceMinutes });
+            occurrences.push({ scheduledDate, slotTime, scheduledAt: zonedTimeToUtc(year, month, day, hour, minute, timeZone) });
         }
     }
     return occurrences;
+}
+
+export type WeeklyBatchSchedule = { weeklyBatchDay: number; weeklyBatchTime: string };
+
+// Moment où la génération automatique d'une semaine devient due : le jour et l'heure réglés, dans
+// la semaine qui la précède (par défaut le samedi à 10:00 avant le lundi concerné).
+export function weeklyBatchDueAt(weekStart: string, schedule: WeeklyBatchSchedule, timeZone: string): Date {
+    const date = addDays(weekStart, schedule.weeklyBatchDay - 1 - 7);
+    const [year, month, day] = date.split('-').map(Number);
+    const [hour, minute] = (isValidSlotTime(schedule.weeklyBatchTime) ? schedule.weeklyBatchTime : '10:00').split(':').map(Number);
+    return zonedTimeToUtc(year, month, day, hour, minute, timeZone);
 }

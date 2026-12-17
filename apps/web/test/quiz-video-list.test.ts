@@ -23,7 +23,24 @@ test('forwards language, status, type and date filters to the API unchanged', as
     try {
         const cookies = await loginAndGetCookie(app);
         await app.inject({ url: '/admin/quiz-videos?language=nl&status=WAITING_APPROVAL&videoType=group-invite&date=2026-01-15', cookies });
-        assert.deepEqual(apiClient.lastListFilters, { language: 'nl', status: 'WAITING_APPROVAL', videoType: 'group-invite', date: '2026-01-15', offset: 0, limit: 20 });
+        assert.deepEqual(apiClient.lastListFilters, { language: 'nl', status: 'WAITING_APPROVAL', videoType: 'group-invite', date: '2026-01-15', week: undefined, offset: 0, limit: 20 });
+    } finally { await app.close(); }
+});
+
+test('filtre par semaine de publication : un lot hebdomadaire entier, avec l\'heure de publication prévue', async () => {
+    const { app, apiClient } = await buildTestApp();
+    apiClient.list = { quizVideos: [sampleQuizVideo({ scheduledSlot: { scheduledAt: '2026-12-21T15:00:00.000Z' } })], total: 1 };
+    try {
+        const cookies = await loginAndGetCookie(app);
+        const response = await app.inject({ url: '/admin/quiz-videos?week=2026-12-21', cookies });
+        assert.equal(response.statusCode, 200);
+        assert.equal(apiClient.lastListFilters?.week, '2026-12-21');
+        assert.equal(apiClient.lastListFilters?.limit, 50, 'une semaine tient sur une page');
+        assert.match(response.body, /Publication prévue/);
+        assert.match(response.body, /21\/12.*16:00/, 'heure locale du projet (Bruxelles)');
+        assert.match(response.body, /<option value="2026-12-21" selected>/);
+        await app.inject({ url: '/admin/quiz-videos?week=not-a-date', cookies });
+        assert.equal(apiClient.lastListFilters?.week, undefined);
     } finally { await app.close(); }
 });
 

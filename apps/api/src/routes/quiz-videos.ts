@@ -33,27 +33,34 @@ export const quizVideoRoutes: FastifyPluginAsync<{
 
     // Filters are independent and composable; a missing one simply isn't applied. `date` matches the
     // UTC calendar day a QuizVideo was created on — a deliberate simplification over the scheduler's
-    // own Europe/Brussels slot bookkeeping, adequate for an admin list view.
-    app.get<{ Params: { id: string }; Querystring: { language?: 'fr' | 'nl'; status?: string; videoType?: string; date?: string; limit?: string; offset?: string } }>('/projects/:id/quiz-videos', {
+    // own Europe/Brussels slot bookkeeping, adequate for an admin list view. `week` (a Monday) keeps the
+    // videos whose publication slot falls in that week, in publication order: one weekly batch at a glance.
+    app.get<{ Params: { id: string }; Querystring: { language?: 'fr' | 'nl'; status?: string; videoType?: string; date?: string; week?: string; limit?: string; offset?: string } }>('/projects/:id/quiz-videos', {
         schema: { params: projectParams, querystring: { type: 'object', additionalProperties: false, properties: {
             language: { type: 'string', enum: ['fr', 'nl'] }, status: { type: 'string', enum: quizVideoStatuses },
             videoType: { type: 'string', pattern: '^[a-z][a-z0-9-]{1,49}$' },
             date: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' },
+            week: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' },
             limit: { type: 'string', pattern: '^([1-9]|[1-9][0-9]|100)$' }, offset: { type: 'string', pattern: '^(0|[1-9][0-9]{0,8})$' }
         } } }
     }, async (request, reply) => {
         if (!await prisma.project.findUnique({ where: { id: request.params.id }, select: { id: true } })) {
             return reply.code(404).send({ error: 'Project not found' });
         }
-        const { language, status, videoType, date } = request.query;
+        const { language, status, videoType, date, week } = request.query;
         const dayStart = date ? new Date(`${date}T00:00:00.000Z`) : undefined;
+        const weekStart = week ? new Date(`${week}T00:00:00.000Z`) : undefined;
         const where = {
             projectId: request.params.id, ...(language ? { language } : {}), ...(status ? { status: status as never } : {}), ...(videoType ? { videoType } : {}),
-            ...(dayStart ? { createdAt: { gte: dayStart, lt: new Date(dayStart.getTime() + 86_400_000) } } : {})
+            ...(dayStart ? { createdAt: { gte: dayStart, lt: new Date(dayStart.getTime() + 86_400_000) } } : {}),
+            ...(weekStart ? { scheduledSlot: { scheduledDate: { gte: weekStart, lt: new Date(weekStart.getTime() + 7 * 86_400_000) } } } : {})
         };
+        const orderBy = weekStart
+            ? [{ scheduledSlot: { scheduledAt: 'asc' as const } }, { id: 'asc' as const }]
+            : [{ createdAt: 'desc' as const }, { id: 'asc' as const }];
         const [quizVideos, total] = await prisma.$transaction([
-            prisma.video.findMany({ where, take: Number(request.query.limit ?? 20), skip: Number(request.query.offset ?? 0), orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
-                include: { program: { select: { id: true, name: true } } } }),
+            prisma.video.findMany({ where, take: Number(request.query.limit ?? 20), skip: Number(request.query.offset ?? 0), orderBy,
+                include: { program: { select: { id: true, name: true } }, scheduledSlot: { select: { scheduledAt: true } } } }),
             prisma.video.count({ where })
         ]);
         return { quizVideos, total };

@@ -12,6 +12,8 @@ export type VideoRequest = {
     /** Langue demandée ; doit correspondre à celle du projet quand elle est définie. */
     language?: string;
     questionId?: string;
+    /** Semaine du lot hebdomadaire auquel appartient la vidéo. */
+    week?: { start: string; end: string };
 };
 
 // Rapide (ni synthèse vocale ni rendu) : choisit le contenu via le module du type de vidéo et
@@ -44,7 +46,7 @@ export async function requestVideo(prisma: PrismaClient, deps: RequestDeps, requ
     if (module.requiresContentSource && !contentSource) throw new VideoRequestError(409, 'No content source configured for this project');
     const brand = resolveBrandIdentity(project, deps.brandAssetsRoot);
     const prepared = await module.prepare(
-        { prisma, project, program, brand, language, params, questionId: request.questionId },
+        { prisma, project, program, brand, language, params, questionId: request.questionId, week: request.week },
         { contentSource, mediaStorage: deps.mediaStorage, textGenerator: deps.textGenerator }
     );
 

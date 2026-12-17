@@ -2,6 +2,7 @@ import { timingSafeEqual } from 'node:crypto';
 import type { FastifyPluginAsync } from 'fastify';
 import { Prisma, type PrismaClient, type SocialPlatform } from '@prisma/client';
 import { VideoRequestError, type VideoTypeRegistry } from '@fako/video-types';
+import { requestWeeklyBatch } from '@fako/video-pipeline';
 
 // Configuration de l'usine : types de vidéos disponibles, marques et programmes des projets.
 // Même jeton administrateur partagé que les autres routes d'administration.
@@ -27,13 +28,12 @@ const programProperties = {
     daysOfWeek: { type: 'array', minItems: 1, maxItems: 7, uniqueItems: true, items: { type: 'integer', minimum: 1, maximum: 7 } },
     minDurationSeconds: { type: 'integer', minimum: 5, maximum: 3600 },
     maxDurationSeconds: { type: 'integer', minimum: 5, maximum: 3600 },
-    leadDays: { type: 'integer', minimum: 0, maximum: 7 },
     platforms: { type: 'array', uniqueItems: true, items: { enum: PLATFORMS } },
     params: { type: 'object' }
 };
 type ProgramBody = {
     videoType: string; name: string; enabled?: boolean; slots?: string[]; daysOfWeek?: number[];
-    minDurationSeconds?: number; maxDurationSeconds?: number; leadDays?: number; platforms?: SocialPlatform[]; params?: Record<string, unknown>;
+    minDurationSeconds?: number; maxDurationSeconds?: number; platforms?: SocialPlatform[]; params?: Record<string, unknown>;
 };
 type BrandBody = { slug: string; name: string; websiteUrl?: string | null; logoKey?: string | null; colors?: Record<string, string> };
 
@@ -135,5 +135,21 @@ export const catalogRoutes: FastifyPluginAsync<{ prisma: PrismaClient; token?: s
         return prisma.program.update({ where: { id: current.id }, data: {
             ...rest, ...(rest.name !== undefined ? { name: rest.name.trim() } : {}), ...(params ? { params } : {})
         } });
+    });
+
+    // Génération de la semaine d'un coup : la demande est enregistrée ici, puis exécutée par le
+    // planificateur (dans la minute), qui prépare toutes les vidéos de la semaine.
+    app.get<{ Params: { id: string } }>('/projects/:id/weekly-batches', { schema: { params: uuidParams } }, async (request, reply) => {
+        if (!await prisma.project.findUnique({ where: { id: request.params.id }, select: { id: true } })) return reply.code(404).send({ error: 'Project not found' });
+        return { weeklyBatches: await prisma.weeklyBatch.findMany({ where: { projectId: request.params.id }, orderBy: { requestedAt: 'desc' }, take: 10 }) };
+    });
+
+    app.post<{ Params: { id: string }; Body: { week: 'current' | 'next'; requestedBy?: string } }>('/projects/:id/weekly-batches', {
+        schema: { params: uuidParams, body: { type: 'object', additionalProperties: false, required: ['week'], properties: {
+            week: { enum: ['current', 'next'] }, requestedBy: { type: 'string', minLength: 1, maxLength: 200 }
+        } } }
+    }, async (request, reply) => {
+        const { batch, created } = await requestWeeklyBatch(prisma, { projectId: request.params.id, week: request.body.week, trigger: 'MANUAL', requestedBy: request.body.requestedBy });
+        return reply.code(created ? 202 : 200).send(batch);
     });
 };

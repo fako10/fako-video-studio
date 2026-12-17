@@ -5,7 +5,7 @@ import type {
     ApproveAndScheduleInput, Brand, Program, ProgramInput, Project, ProjectInput, PublicationPlan, VideoTypeInfo,
     ApiClient, OAuthStart, QuizVideo, QuizVideoList, QuizVideoListFilters, SchedulePublicationInput, SchedulerDayReport,
     SocialAccount, SocialCapabilities, SocialPlatform, SocialPlatformInfo, SocialPublication, SocialPublicationFilters,
-    SocialPublicationList, VideoPreview
+    SocialPublicationList, VideoPreview, WeeklyBatch, WeeklyBatchSettings
 } from '../src/api-client.js';
 import { ApiError } from '../src/api-client.js';
 
@@ -93,7 +93,7 @@ export const sampleVideoTypes: VideoTypeInfo[] = [
 
 export function sampleProgram(overrides: Partial<Program> = {}): Program {
     return { id: 'prog-1', projectId: 'proj-1', videoType: 'daily-quiz', name: 'Quiz du jour', enabled: false, slots: ['16:00'], daysOfWeek: [1, 2, 3, 4, 5, 6, 7],
-        minDurationSeconds: 30, maxDurationSeconds: 60, leadDays: 1, platforms: ['TIKTOK'], params: { hashtags: ['permis'], captionIntro: '' }, ...overrides };
+        minDurationSeconds: 30, maxDurationSeconds: 60, platforms: ['TIKTOK'], params: { hashtags: ['permis'], captionIntro: '' }, ...overrides };
 }
 
 export function samplePlan(overrides: Partial<PublicationPlan> = {}): PublicationPlan {
@@ -120,6 +120,9 @@ export class FakeApiClient implements ApiClient {
     public voiceCalls: { id: string; voice: unknown }[] = [];
     public approveCalls: { videoId: string; input: ApproveAndScheduleInput }[] = [];
     public approveResult: ApiError | undefined;
+    public weeklyBatches: WeeklyBatch[] = [];
+    public weeklyBatchCalls: { projectId: string; week: 'current' | 'next'; requestedBy: string }[] = [];
+    public weeklySettingsCalls: { id: string; input: WeeklyBatchSettings }[] = [];
 
     async listProjects(): Promise<Project[]> { return this.projects; }
     async getProject(id: string): Promise<Project> {
@@ -136,6 +139,20 @@ export class FakeApiClient implements ApiClient {
     async updateProject(id: string, input: Partial<ProjectInput>): Promise<Project> {
         this.projectCalls.push({ method: 'update', id, input });
         return { ...(await this.getProject(id)), ...input } as Project;
+    }
+    async updateWeeklyBatchSettings(id: string, input: WeeklyBatchSettings): Promise<Project> {
+        this.weeklySettingsCalls.push({ id, input });
+        const project = await this.getProject(id);
+        Object.assign(project, input);
+        return project;
+    }
+    async listWeeklyBatches(projectId: string): Promise<WeeklyBatch[]> { return this.weeklyBatches.filter(b => b.projectId === projectId); }
+    async requestWeeklyBatch(projectId: string, week: 'current' | 'next', requestedBy: string): Promise<WeeklyBatch> {
+        this.weeklyBatchCalls.push({ projectId, week, requestedBy });
+        const batch: WeeklyBatch = { id: `batch-${this.weeklyBatchCalls.length}`, projectId, weekStart: '2026-12-21T00:00:00.000Z', trigger: 'MANUAL', status: 'REQUESTED',
+            requestedBy, error: null, requestedAt: new Date().toISOString(), startedAt: null, finishedAt: null, summary: {} };
+        this.weeklyBatches.unshift(batch);
+        return batch;
     }
     async setProjectVoice(id: string, voice: { voiceId: string; model: string }) { this.voiceCalls.push({ id, voice }); return voice; }
     async listBrands(): Promise<Brand[]> { return this.brands; }

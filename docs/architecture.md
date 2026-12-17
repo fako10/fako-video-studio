@@ -11,16 +11,23 @@ sans validation humaine.
 | Marque | `Brand` | Identité commune : nom, site, logo (`assets/brands/<slug>/…`), palette de couleurs |
 | Projet | `Project` | Une chaîne de diffusion : marque, langue unique, fuseau horaire, source de contenu, voix, comptes sociaux |
 | Type de vidéo | code (`packages/video-types`) | Module qui sait préparer, rendre et légender un genre de vidéo |
-| Programme | `Program` | Un type de vidéo activé dans un projet : créneaux, jours, avance de génération, durée, réseaux, paramètres du type |
+| Programme | `Program` | Un type de vidéo activé dans un projet : heures de publication, jours, durée, réseaux, paramètres du type |
 | Vidéo | `Video` | Une exécution : contenu choisi, MP4, statut de validation, publications |
 | Créneau | `ScheduledSlot` | Réservation unique (programme, date, heure) qui garantit une seule vidéo par créneau |
+| Lot hebdomadaire | `WeeklyBatch` | Une génération de toutes les vidéos d'une semaine (lundi → dimanche) pour un projet |
 
 ## Cycle d'une vidéo
 
-1. Le planificateur (`apps/scheduler`, `runProgramsTick`) parcourt chaque minute les programmes actifs.
-   Chaque créneau devient « à générer » `leadDays` jours avant son heure de publication.
-2. Il réserve le créneau, puis `requestVideo` demande au module du type de préparer le contenu
-   et crée une ligne `Video` (statut `PENDING`).
+1. Les vidéos sont générées **par semaine entière** (lundi → dimanche). Une génération est demandée
+   soit par le bouton « Générer la semaine » de l'admin (semaine prochaine, ou créneaux restants de la
+   semaine en cours), soit automatiquement chaque semaine au jour et à l'heure réglés sur le projet
+   (`Project.weeklyBatchDay` / `weeklyBatchTime`, par défaut le samedi à 10:00, pour la semaine suivante).
+2. Le planificateur (`apps/scheduler`, `runWeeklyBatchTick`) exécute chaque minute les demandes en
+   attente (`runWeeklyBatch`). Pour chaque programme actif et chaque créneau de la semaine, il réserve
+   le créneau, puis `requestVideo` demande au module du type de préparer le contenu et crée une ligne
+   `Video` (statut `PENDING`). Les récaps passent en dernier et reprennent le contenu de la même semaine.
+   Relancer une semaine ne refait que les créneaux absents ou en échec ; un créneau qui tombe dans moins
+   de `SCHEDULER_MIN_LEAD_MINUTES` (30 min) n'est pas généré.
 3. Le worker (`apps/worker`) récupère la vidéo via la file `video-renders` (PostgreSQL, pg-boss),
    puis `generateVideo` délègue au module : narration ElevenLabs, rendu Remotion, stockage du MP4.
    La vidéo passe en `WAITING_APPROVAL`.

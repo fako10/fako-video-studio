@@ -22,8 +22,15 @@ export type ProjectVoice = { language: string; voiceId: string; model: string };
 export type Project = {
     id: string; name: string; slug: string | null; website: string | null; brandId: string | null; language: string | null; timezone: string;
     contentSource: string | null; brand?: { id: string; name: string; slug: string } | null; voices?: ProjectVoice[]; _count?: { programs: number };
+    weeklyBatchEnabled?: boolean; weeklyBatchDay?: number; weeklyBatchTime?: string;
 };
 export type ProjectInput = { name: string; slug: string | null; brandId: string | null; language: string | null; timezone: string; contentSource: string | null; website: string | null };
+export type WeeklyBatchSettings = { weeklyBatchEnabled: boolean; weeklyBatchDay: number; weeklyBatchTime: string };
+export type WeeklyBatch = {
+    id: string; projectId: string; weekStart: string; trigger: 'AUTO' | 'MANUAL'; status: 'REQUESTED' | 'RUNNING' | 'DONE' | 'FAILED';
+    requestedBy: string | null; error: string | null; requestedAt: string; startedAt: string | null; finishedAt: string | null;
+    summary: { dispatched?: number; existing?: number; failed?: number; tooLate?: number; failures?: { scheduledDate: string; slotTime: string; videoType: string; reason: string }[] };
+};
 export type VideoTypeInfo = {
     id: string; label: string; description: string; paramsSchema: { properties?: Record<string, { type?: string; maxLength?: number; minimum?: number; maximum?: number; items?: unknown; anyOf?: unknown }> };
     defaultParams: Record<string, unknown>; defaultDuration: { minSeconds: number; maxSeconds: number }; requiresContentSource: boolean;
@@ -31,7 +38,7 @@ export type VideoTypeInfo = {
 export type AllPlatform = 'TIKTOK' | 'INSTAGRAM' | 'FACEBOOK' | 'YOUTUBE' | 'SNAPCHAT';
 export type Program = {
     id: string; projectId: string; videoType: string; name: string; enabled: boolean; slots: string[]; daysOfWeek: number[];
-    minDurationSeconds: number; maxDurationSeconds: number; leadDays: number; platforms: AllPlatform[]; params: Record<string, unknown>;
+    minDurationSeconds: number; maxDurationSeconds: number; platforms: AllPlatform[]; params: Record<string, unknown>;
 };
 export type ProgramInput = Omit<Program, 'id' | 'projectId'>;
 export type PublicationPlan = {
@@ -41,7 +48,7 @@ export type PublicationPlan = {
 };
 export type ApproveAndScheduleInput = { reviewedBy: string; comment?: string; caption: string; hashtags: string[]; scheduledAt?: string; socialAccountIds: string[] };
 
-export type QuizVideoListFilters = { language?: 'fr' | 'nl'; status?: string; videoType?: string; date?: string; limit?: number; offset?: number };
+export type QuizVideoListFilters = { language?: 'fr' | 'nl'; status?: string; videoType?: string; date?: string; week?: string; limit?: number; offset?: number };
 export type QuizVideoList = { quizVideos: QuizVideo[]; total: number };
 
 export type SchedulerDayReport = {
@@ -130,6 +137,9 @@ export interface ApiClient {
     getProject(id: string): Promise<Project>;
     createProject(input: ProjectInput): Promise<Project>;
     updateProject(id: string, input: Partial<ProjectInput>): Promise<Project>;
+    updateWeeklyBatchSettings(id: string, input: WeeklyBatchSettings): Promise<Project>;
+    listWeeklyBatches(projectId: string): Promise<WeeklyBatch[]>;
+    requestWeeklyBatch(projectId: string, week: 'current' | 'next', requestedBy: string): Promise<WeeklyBatch>;
     setProjectVoice(id: string, voice: { voiceId: string; model: string }): Promise<unknown>;
     listBrands(): Promise<Brand[]>;
     getBrand(id: string): Promise<Brand>;
@@ -178,6 +188,7 @@ export class HttpApiClient implements ApiClient {
         if (filters.status) params.set('status', filters.status);
         if (filters.videoType) params.set('videoType', filters.videoType);
         if (filters.date) params.set('date', filters.date);
+        if (filters.week) params.set('week', filters.week);
         params.set('limit', String(filters.limit ?? 20));
         params.set('offset', String(filters.offset ?? 0));
         return (await this.request(`/projects/${projectId}/quiz-videos?${params.toString()}`)).json();
@@ -285,6 +296,11 @@ export class HttpApiClient implements ApiClient {
     async getProject(id: string): Promise<Project> { return (await this.request(`/projects/${id}`)).json(); }
     async createProject(input: ProjectInput): Promise<Project> { return (await this.request('/projects', this.json('POST', input))).json(); }
     async updateProject(id: string, input: Partial<ProjectInput>): Promise<Project> { return (await this.request(`/projects/${id}`, this.json('PATCH', input))).json(); }
+    async updateWeeklyBatchSettings(id: string, input: WeeklyBatchSettings): Promise<Project> { return (await this.request(`/projects/${id}`, this.json('PATCH', input))).json(); }
+    async listWeeklyBatches(projectId: string): Promise<WeeklyBatch[]> { return (await (await this.request(`/projects/${projectId}/weekly-batches`)).json()).weeklyBatches; }
+    async requestWeeklyBatch(projectId: string, week: 'current' | 'next', requestedBy: string): Promise<WeeklyBatch> {
+        return (await this.request(`/projects/${projectId}/weekly-batches`, this.json('POST', { week, requestedBy }))).json();
+    }
     async setProjectVoice(id: string, voice: { voiceId: string; model: string }): Promise<unknown> { return (await this.request(`/projects/${id}/voice`, this.json('PUT', voice))).json(); }
     async listBrands(): Promise<Brand[]> { return (await (await this.request('/brands')).json()).brands; }
     async getBrand(id: string): Promise<Brand> { return (await this.request(`/brands/${id}`)).json(); }

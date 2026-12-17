@@ -85,15 +85,17 @@ export const adminRoutes: FastifyPluginAsync<{ apiClient: ApiClient; projectSlug
         }
     });
 
-    app.get<{ Querystring: { language?: 'fr' | 'nl'; status?: string; videoType?: string; date?: string; offset?: string; flash?: string; flashType?: string } }>('/admin/quiz-videos', async (request, reply) => {
+    app.get<{ Querystring: { language?: 'fr' | 'nl'; status?: string; videoType?: string; date?: string; week?: string; offset?: string; flash?: string; flashType?: string } }>('/admin/quiz-videos', async (request, reply) => {
         const username = getSessionUser(request)!;
+        const week = /^\d{4}-\d{2}-\d{2}$/.test(request.query.week ?? '') ? request.query.week : undefined;
         const filters = {
             language: request.query.language || undefined, status: request.query.status || undefined, videoType: request.query.videoType || undefined,
-            date: request.query.date || undefined, offset: Number(request.query.offset ?? 0) || 0, limit: 20
+            date: request.query.date || undefined, week, offset: Number(request.query.offset ?? 0) || 0, limit: week ? 50 : 20
         };
         try {
-            const { quizVideos, total } = await apiClient.listQuizVideos(await resolveProjectId(request), filters);
-            return reply.type('text/html').send(quizVideoListPage({ username, quizVideos, total, filters, query: request.query }));
+            const projectId = await resolveProjectId(request);
+            const [{ quizVideos, total }, project] = await Promise.all([apiClient.listQuizVideos(projectId, filters), apiClient.getProject(projectId).catch(() => null)]);
+            return reply.type('text/html').send(quizVideoListPage({ username, quizVideos, total, filters, timezone: project?.timezone ?? 'Europe/Brussels', query: request.query }));
         } catch (error) {
             return reply.code(error instanceof ApiError ? error.statusCode : 500).type('text/html').send(errorPage(username, errorMessage(error)));
         }
