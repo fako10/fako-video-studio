@@ -80,10 +80,11 @@ export async function runWeeklyBatch(prisma: PrismaClient, deps: RequestDeps, ba
                 }
                 const existing = await prisma.scheduledSlot.findUnique({
                     where: { programId_scheduledDate_slotTime: { programId: program.id, scheduledDate: dateOnly(slot.scheduledDate), slotTime: slot.slotTime } },
-                    include: { video: { select: { status: true } } }
+                    include: { video: { select: { status: true, validationStatus: true } } }
                 });
+                // À refaire : créneau en échec ou interrompu, vidéo en échec, ou vidéo rejetée dans l'admin.
                 const retry = existing && (existing.status === 'FAILED' || existing.status === 'SKIPPED' || existing.status === 'PENDING'
-                    || (existing.status === 'DISPATCHED' && (!existing.video || existing.video.status === 'FAILED')));
+                    || (existing.status === 'DISPATCHED' && (!existing.video || existing.video.status === 'FAILED' || existing.video.validationStatus === 'REJECTED')));
                 if (existing && !retry) { outcomes.push({ ...where, status: 'EXISTS', videoId: existing.videoId ?? undefined }); continue; }
                 if (slot.scheduledAt.getTime() < minStart) { outcomes.push({ ...where, status: 'TOO_LATE' }); continue; }
 

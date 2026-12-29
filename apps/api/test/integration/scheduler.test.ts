@@ -86,7 +86,7 @@ test('la semaine entière est préparée d\'un coup : 7 jours x 3 créneaux, cha
     } finally { await f.cleanup(); }
 });
 
-test('relancer une semaine ne refait que les créneaux en échec ou dont la vidéo a échoué', async () => {
+test('relancer une semaine ne refait que les créneaux en échec, dont la vidéo a échoué ou a été rejetée', async () => {
     const f = await fixture(['09:00']);
     const fr = f.byLanguage('fr');
     try {
@@ -100,13 +100,16 @@ test('relancer une semaine ne refait que les créneaux en échec ou dont la vid�
         assert.deepEqual([ok.summary!.dispatched, ok.summary!.failed], [7, 0]);
         const rendered = await f.prisma.scheduledSlot.findMany({ where: { programId: fr.program.id }, orderBy: { scheduledAt: 'asc' }, take: 2 });
         await f.prisma.video.updateMany({ where: { id: { in: rendered.map(s => s.videoId!) } }, data: { status: 'FAILED', errorMessage: 'TTS_HTTP_401' } });
+        // Une autre est rejetée dans l'admin (par ex. questions fictives) : elle est refaite aussi.
+        const third = await f.prisma.scheduledSlot.findMany({ where: { programId: fr.program.id }, orderBy: { scheduledAt: 'asc' }, skip: 2, take: 1 });
+        await f.prisma.video.update({ where: { id: third[0].videoId! }, data: { status: 'WAITING_APPROVAL', validationStatus: 'REJECTED' } });
 
         const second = await f.runWeek(fr.project.id, provider, WEEK, BEFORE);
-        assert.deepEqual([second.summary!.dispatched, second.summary!.existing, second.summary!.failed], [2, 5, 0]);
+        assert.deepEqual([second.summary!.dispatched, second.summary!.existing, second.summary!.failed], [3, 4, 0]);
         const slots = await f.prisma.scheduledSlot.findMany({ where: { programId: fr.program.id }, include: { video: true } });
         assert.equal(slots.length, 7);
-        assert.ok(slots.every(s => s.status === 'DISPATCHED' && s.video && s.video.status !== 'FAILED'));
-        assert.equal(await f.prisma.video.count({ where: { projectId: fr.project.id } }), 9, '7 vidéos actives + l\'ancienne vidéo en échec, conservée');
+        assert.ok(slots.every(s => s.status === 'DISPATCHED' && s.video && s.video.status !== 'FAILED' && s.video.validationStatus !== 'REJECTED'));
+        assert.equal(await f.prisma.video.count({ where: { projectId: fr.project.id } }), 10, '7 vidéos actives + les 3 anciennes, conservées');
     } finally { await f.cleanup(); }
 });
 
