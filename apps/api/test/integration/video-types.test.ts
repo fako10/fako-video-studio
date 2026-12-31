@@ -108,6 +108,30 @@ test('Explication d\'un concept : thème choisi en rotation, script écrit à pa
     } finally { await f.cleanup(); }
 });
 
+test('Quiz du jour : habillé aux couleurs de la marque, question, propositions et réponse reprises telles quelles', async () => {
+    const f = await fixture();
+    try {
+        const program = await f.program('daily-quiz');
+        const { video } = await requestVideo(f.prisma, f.deps(), { projectId: f.project.id, programId: program.id, requestId: randomUUID() });
+        const source = video.snapshot as unknown as SourceQuestion;
+        await generateVideo(f.prisma, video.id, f.renderDeps, { attempt: 1, maxAttempts: 3 });
+        assert.equal((await f.prisma.video.findUniqueOrThrow({ where: { id: video.id } })).status, 'WAITING_APPROVAL');
+        const props = f.rendered.at(-1)!;
+        assert.equal(props.label, 'Quiz');
+        assert.deepEqual(props.scenes.map(s => s.kind), ['title', 'quiz', 'cta']);
+        assert.equal(props.theme.primary, '#1e6fe8', 'palette de la marque du projet');
+        assert.ok(props.brand.logoFileName, 'le logo de la marque est intégré');
+        const quiz = props.scenes[1];
+        assert.ok(quiz.kind === 'quiz');
+        assert.equal(quiz.question, source.question);
+        assert.deepEqual(quiz.options, source.options.map(o => ({ id: o.id, text: o.text })));
+        assert.equal(quiz.correctOptionId, source.correctOptionIds[0]);
+        assert.equal(quiz.explanation, source.explanation?.status === 'APPROVED' ? source.explanation.text : null);
+        assert.match(quiz.revealNarrationText!, /La bonne réponse est/);
+        assert.ok(props.scenes.every(s => s.narration), 'chaque scène a sa voix off');
+    } finally { await f.cleanup(); }
+});
+
 test('Explication d\'un concept : un script de l\'IA hors format est refusé', async () => {
     const f = await fixture();
     try {

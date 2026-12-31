@@ -3,6 +3,7 @@ import { Audio, Sequence, Series, staticFile } from 'remotion';
 import { quizSceneParts, sceneSeconds, storyDurationInFrames, type BrandedStoryProps, type StoryScene } from '../story.js';
 import { StoryFrame } from './Frame.js';
 import { CtaView, PointsView, QuizView, TitleView } from './Scenes.js';
+import { useBrandFonts } from '../fonts.js';
 
 const ANSWER_LABEL: Record<string, string> = { fr: 'Réponse :', nl: 'Antwoord:' };
 
@@ -18,6 +19,7 @@ const SceneAudio: React.FC<{ scene: StoryScene; fps: number }> = ({ scene, fps }
 );
 
 export const BrandedStory: React.FC<BrandedStoryProps> = story => {
+    useBrandFonts();
     const { fps, theme } = story;
     const total = storyDurationInFrames(story);
     let elapsed = 0;

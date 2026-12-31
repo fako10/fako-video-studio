@@ -1,7 +1,7 @@
 import React from 'react';
 import { AbsoluteFill, Img, interpolate, staticFile, useCurrentFrame, useVideoConfig } from 'remotion';
 import { readableOn, type BrandedStoryProps } from '../story.js';
-import { fonts } from '../QuizDuJour/theme.js';
+import { FONT_BODY, FONT_DISPLAY } from '../fonts.js';
 
 // Habillage commun à toutes les scènes : fond aux couleurs de la marque, logo, libellé et barre de
 // progression de la vidéo entière (passée en props car chaque scène a sa propre horloge).
@@ -14,9 +14,9 @@ export const StoryFrame: React.FC<{
     const progress = interpolate(frame, [0, durationInFrames], [progressFrom, progressTo], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' });
     const drift = interpolate(frame, [0, durationInFrames], [0, 40]);
     return (
-        <AbsoluteFill style={{ background: theme.secondary, fontFamily: fonts.body, color: '#ffffff', overflow: 'hidden' }}>
-            {/* Profondeur : halo de la couleur principale et bande d'accent façon route. */}
-            <AbsoluteFill style={{ background: `radial-gradient(90% 60% at 50% 18%, ${theme.primary}55 0%, transparent 70%)` }} />
+        <AbsoluteFill style={{ background: `linear-gradient(160deg, ${theme.secondary} 0%, ${theme.primary} 100%)`, fontFamily: FONT_BODY, color: '#ffffff', overflow: 'hidden' }}>
+            {/* Dégradé bleu nuit → bleu, comme les bandeaux du site ; halo clair et bande d'accent façon route. */}
+            <AbsoluteFill style={{ background: `radial-gradient(90% 55% at 50% 12%, #ffffff1f 0%, transparent 70%)` }} />
             <AbsoluteFill style={{ background: `linear-gradient(180deg, transparent 55%, #00000066 100%)` }} />
             <div style={{
                 position: 'absolute', left: -200, right: -200, bottom: 260 + drift, height: 18,
@@ -30,8 +30,8 @@ export const StoryFrame: React.FC<{
                             <Img src={staticFile(brand.logoFileName)} style={{ width: '92%', height: '92%', objectFit: 'contain' }} />
                         </div>
                     ) : null}
-                    <div style={{ fontSize: 44, fontWeight: 700, letterSpacing: 0.5, flex: 1 }}>{brand.name}</div>
-                    <div style={{ fontSize: 30, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 2, padding: '14px 26px', borderRadius: 999, background: theme.accent, color: readableOn(theme.accent) }}>
+                    <div style={{ fontFamily: FONT_DISPLAY, fontSize: 46, fontWeight: 800, letterSpacing: 0.2, flex: 1 }}>{brand.name}</div>
+                    <div style={{ fontSize: 30, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 2, padding: '14px 28px', borderRadius: 999, background: `linear-gradient(135deg, ${theme.accent}, ${theme.accent}cc)`, color: readableOn(theme.accent), boxShadow: `0 10px 30px ${theme.accent}55` }}>
                         {story.label}
                     </div>
                 </div>

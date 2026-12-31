@@ -1,13 +1,14 @@
 // Type de vidéo « Quiz du jour » : une question de la source de contenu du projet (rotation sans
-// répétition), narrée puis rendue avec le template Remotion QuizDuJour.
+// répétition), narrée puis rendue avec le template BrandedStory, aux couleurs de la marque.
 import { join } from 'node:path';
 import type { Prisma } from '@prisma/client';
 import { getVideoMetadata } from '@remotion/renderer';
-import { MeteringTTSProvider } from '@fako/ai-providers';
 import { snapshotHash, type ContentSourceProvider, type Language, type MediaStorage, type SourceQuestion } from '@fako/content-sources';
-import { renderQuizVideo, stageImage, synthesizeQuizNarration, type VoicesByLanguage } from '@fako/media-engine';
-import { attachNarration, buildQuizVideoProps, type QuizVideoProps } from '@fako/video-templates';
+import { renderQuizVideo, stageImage } from '@fako/media-engine';
+import { buildQuizVideoProps, type QuizVideoProps } from '@fako/video-templates';
 import type { RenderAndMeasure, VideoTypeModule } from '../contract.js';
+import { renderStory } from '../story/render.js';
+import { displayUrl, storyStrings } from '../story/i18n.js';
 import { VideoRequestError } from '../errors.js';
 import { getQuestionUsageStats } from './rotation.js';
 import { selectRijPermisQuestion } from './select.js';
@@ -24,7 +25,7 @@ export type DailyQuizParams = {
     captionIntro: string;
 };
 
-/** Rendu réel (Remotion) mesuré ; remplacé par un faux rendu dans les tests. */
+/** Ancien rendu QuizDuJour (palette fixe), conservé pour les appels existants ; le quiz du jour utilise BrandedStory. */
 export const renderAndMeasureQuizVideo: RenderAndMeasure = async (props, outputPath, publicDir) => {
     await renderQuizVideo(props as QuizVideoProps, { outputPath, publicDir });
     const meta = await getVideoMetadata(outputPath);
@@ -76,19 +77,33 @@ export const dailyQuiz: VideoTypeModule<DailyQuizParams> = {
         };
     },
 
+    // Habillé comme les autres vidéos (BrandedStory : couleurs, polices et logo de la marque).
+    // L'énoncé, les propositions et la bonne réponse sont repris tels quels de la source ;
+    // l'explication n'apparaît que si la source en fournit une approuvée.
     async render(input, deps, outputPath) {
-        const { video } = input;
+        const { video, brand } = input;
         if (!video.snapshot) throw new Error('QUIZ_VIDEO_MISSING_SNAPSHOT');
         const question = video.snapshot as unknown as SourceQuestion;
-        const imageFileName = video.imageKey ? await stageImage(join(deps.mediaRoot, video.imageKey), deps.publicDir) : null;
-        const silent = buildQuizVideoProps(question, { imageFileName });
-        const voices = { [video.language]: input.voice } as VoicesByLanguage;
-        const metering = new MeteringTTSProvider(deps.ttsProvider);
-        const narration = await synthesizeQuizNarration(silent, metering, voices, deps.publicDir);
-        const narrated = attachNarration(silent, narration);
-        const render = deps.renderAndMeasure ?? renderAndMeasureQuizVideo;
-        const { durationInSeconds } = await render(narrated, outputPath, deps.publicDir);
-        return { durationSeconds: durationInSeconds, ttsUsage: metering.usage };
+        const checked = buildQuizVideoProps(question, { imageFileName: null });
+        const imageFileName = video.imageKey && question.image ? await stageImage(join(deps.mediaRoot, video.imageKey), deps.publicDir) : null;
+        const t = storyStrings(video.language);
+        const letters = checked.options.map((_, index) => String.fromCharCode(65 + index));
+        const correctIndex = checked.options.findIndex(option => option.id === checked.correctOptionId);
+        const url = brand.websiteUrl;
+        return renderStory(input, deps, outputPath, {
+            label: t.quizLabel,
+            scenes: [
+                { kind: 'title', kicker: t.quizKicker, title: t.quizTitle, subtitle: checked.source.category || null, narrationText: t.quizIntro, minSeconds: 2.5 },
+                {
+                    kind: 'quiz', question: checked.question, options: checked.options, correctOptionId: checked.correctOptionId,
+                    explanation: checked.explanation, imageFileName, countdownSeconds: checked.durations.countdownSeconds, minSeconds: 4,
+                    narrationText: [checked.question, ...checked.options.map((option, index) => t.option(letters[index], option.text))].join(' '),
+                    revealNarrationText: [t.answerIs(letters[correctIndex], checked.options[correctIndex].text), checked.explanation].filter(Boolean).join(' ')
+                },
+                { kind: 'cta', heading: t.defaultCta(brand.name), text: t.defaultCtaText, url: url ? displayUrl(url) : brand.name, qrUrl: url,
+                    narrationText: t.quizOutro(brand.name), minSeconds: 4 }
+            ]
+        });
     },
 
     caption(video, brand, params) {

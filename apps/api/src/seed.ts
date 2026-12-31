@@ -11,7 +11,8 @@ export const factorySeed = {
     brands: [
         {
             slug: 'rijpermis', name: 'RijPermis', websiteUrl: 'https://rijpermis.be', logoKey: 'rijpermis/logo.jpg',
-            colors: { primary: '#1e6fe8', secondary: '#0a1540', accent: '#ff5a1f', background: '#ffffff', text: '#0a1540' }
+            // Palette de rijpermis.be : bleu #2563EB, bleu nuit #1E3A8A, orange #F97316, texte #0F172A.
+            colors: { primary: '#2563eb', secondary: '#1e3a8a', accent: '#f97316', background: '#f8fafc', text: '#0f172a' }
         },
         {
             slug: 'monpermisenpoche', name: 'MonPermisEnPoche', websiteUrl: 'https://monpermisenpoche.fr', logoKey: 'monpermisenpoche/logo.png',
