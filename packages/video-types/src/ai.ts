@@ -14,14 +14,39 @@ export class TextGenerationError extends Error {
     constructor(public readonly code: string, public readonly retryable = false) { super(code); }
 }
 
+// OpenAI renvoie {"error": {"code": "insufficient_quota", ...}} : seul ce code technique est gardé,
+// jamais le message libre. Il distingue un crédit épuisé (insufficient_quota) d'une limite de débit.
+async function providerCode(response: Response): Promise<string | undefined> {
+    try {
+        const body = JSON.parse((await response.text()).slice(0, 4096)) as { error?: { code?: unknown; type?: unknown } };
+        const code = typeof body?.error?.code === 'string' ? body.error.code : body?.error?.type;
+        return typeof code === 'string' && /^[a-z][a-z0-9_]{0,59}$/.test(code) ? code : undefined;
+    } catch { return undefined; }
+}
+
+const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+
 /** Implémentation OpenAI (API Responses, sortie JSON stricte). */
 export class OpenAIJsonGenerator implements TextGenerator {
     readonly name = 'openai';
-    constructor(private readonly apiKey: string, readonly model: string, private readonly timeoutMs = 45000, private readonly transport: typeof fetch = fetch) {
+    constructor(private readonly apiKey: string, readonly model: string, private readonly timeoutMs = 45000, private readonly transport: typeof fetch = fetch,
+        private readonly retryDelaysMs: number[] = [5000, 20000]) {
         if (!apiKey || !model) throw new TextGenerationError('AI_NOT_CONFIGURED');
     }
 
+    // Une limite de débit (429 hors crédit épuisé) est retentée après une pause : la génération d'une
+    // semaine enchaîne beaucoup de demandes. Un crédit épuisé ou une clé invalide échoue tout de suite.
     async generateJson<T>(request: JsonRequest): Promise<{ value: T; usage?: TextUsage }> {
+        for (let attempt = 0; ; attempt++) {
+            try { return await this.generateOnce<T>(request); } catch (error) {
+                const delay = this.retryDelaysMs[attempt];
+                if (!(error instanceof TextGenerationError) || !error.retryable || !error.code.startsWith('AI_HTTP_429') || delay === undefined) throw error;
+                await sleep(delay);
+            }
+        }
+    }
+
+    private async generateOnce<T>(request: JsonRequest): Promise<{ value: T; usage?: TextUsage }> {
         let response: Response;
         try {
             response = await this.transport('https://api.openai.com/v1/responses', {
@@ -35,7 +60,10 @@ export class OpenAIJsonGenerator implements TextGenerator {
                 })
             });
         } catch { throw new TextGenerationError('AI_CONNECTION_OR_TIMEOUT', true); }
-        if (!response.ok) throw new TextGenerationError(`AI_HTTP_${response.status}`, response.status === 429 || response.status >= 500);
+        if (!response.ok) {
+            const code = await providerCode(response);
+            throw new TextGenerationError(`AI_HTTP_${response.status}${code ? ` (${code})` : ''}`, (response.status === 429 && code !== 'insufficient_quota') || response.status >= 500);
+        }
         let body: any;
         try { body = await response.json(); } catch { throw new TextGenerationError('INVALID_PROVIDER_RESPONSE'); }
         if (body.status !== 'completed') throw new TextGenerationError('AI_INCOMPLETE_RESPONSE');

@@ -103,7 +103,9 @@ export const groupInvite: VideoTypeModule<GroupInviteParams> = {
         const variant = previous % variants.length;
         let script = variants[variant](context.brand.name);
         let aiRewritten = false;
-        if (context.params.useAi && deps.textGenerator) {
+        // La reformulation par l'IA est un bonus : si elle échoue (crédit épuisé, limite de débit…),
+        // la variante écrite à la main est utilisée telle quelle, et la vidéo est quand même produite.
+        if (context.params.useAi && deps.textGenerator) try {
             const words = Math.round(((context.program?.minDurationSeconds ?? 20) + (context.program?.maxDurationSeconds ?? 40)) / 2 * WORDS_PER_SECOND);
             const { value } = await deps.textGenerator.generateJson<InviteScript>({
                 name: 'invite_script', schema: scriptSchema,
@@ -117,6 +119,9 @@ export const groupInvite: VideoTypeModule<GroupInviteParams> = {
             });
             script = checkInviteScript(value);
             aiRewritten = true;
+        } catch {
+            script = variants[variant](context.brand.name);
+            aiRewritten = false;
         }
         if (!script) throw new VideoRequestError(500, 'No invite script');
         const content: InviteContent = { variant, aiRewritten, script };

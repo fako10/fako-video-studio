@@ -153,6 +153,12 @@ test('Invitation au groupe : variantes en rotation sans IA, reformulation avec I
         assert.equal(c1.aiRewritten, false);
         assert.match(c1.script.narration.steps, /RijPermis/);
 
+        // IA en échec (crédit épuisé…) : la variante écrite à la main est utilisée, la vidéo n'échoue pas.
+        const failing = new FakeGenerator(() => { throw new Error('AI_HTTP_429 (insufficient_quota)'); });
+        const fallback = (await requestVideo(f.prisma, f.deps(failing), { projectId: f.project.id, programId: program.id, requestId: randomUUID() })).video;
+        assert.equal((fallback.content as unknown as InviteContent).aiRewritten, false);
+        assert.doesNotMatch((fallback.content as unknown as InviteContent).script.title, /reformulé/);
+
         const v3 = (await requestVideo(f.prisma, f.deps(new FakeGenerator()), { projectId: f.project.id, programId: program.id, requestId: randomUUID() })).video;
         const c3 = v3.content as unknown as InviteContent;
         assert.equal(c3.aiRewritten, true);
