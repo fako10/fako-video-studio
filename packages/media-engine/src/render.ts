@@ -41,15 +41,19 @@ function bundleOnce(entryPoint: string, publicDir: string) {
     if (!serveUrl) {
         // This repo writes explicit ".js" extensions on every relative import (NodeNext style), including
         // in the .tsx composition sources that webpack bundles here; teach it to also try .ts/.tsx.
+        // Remotion copie le dossier public dans le bundle au moment du bundle : les fichiers déposés
+        // ensuite (voix off, images, QR codes de chaque nouvelle vidéo) n'y seraient pas, d'où des 404
+        // dès la deuxième vidéo d'un même processus. Un lien symbolique garde le dossier vivant.
         serveUrl = bundle({
-            entryPoint, publicDir,
+            entryPoint, publicDir, symlinkPublicDir: true,
             webpackOverride: config => ({
                 ...config,
                 resolve: { ...config.resolve, extensionAlias: { ...config.resolve?.extensionAlias, '.js': ['.ts', '.tsx', '.js'] } }
             })
         });
         serveUrl.catch(() => bundles.delete(key));
-        bundles.set(key, serveUrl);
+        // Sous Windows, Remotion copie toujours le dossier (pas de lien) : pas de cache, un bundle par rendu.
+        if (process.platform !== 'win32') bundles.set(key, serveUrl);
     }
     return serveUrl;
 }
@@ -59,7 +63,7 @@ function bundleOnce(entryPoint: string, publicDir: string) {
 export async function renderComposition(compositionId: string, inputProps: Record<string, unknown>, options: Omit<RenderQuizVideoOptions, 'compositionId'>): Promise<{ outputPath: string }> {
     const entryPoint = options.entryPoint ?? defaultEntryPoint;
     const outputPath = resolve(options.outputPath);
-    // The publicDir must be known at bundle time; a cached bundle per publicDir keeps staged files visible.
+    // The publicDir must be known at bundle time; it is linked (not copied) so files staged later stay visible.
     const serveUrl = await bundleOnce(entryPoint, options.publicDir ?? defaultPublicDir);
     const browser = browserOptions();
     const composition = await selectComposition({ serveUrl, id: compositionId, inputProps, ...browser });
