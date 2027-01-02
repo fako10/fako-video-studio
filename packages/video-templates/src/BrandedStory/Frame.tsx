@@ -23,7 +23,7 @@ export const StoryFrame: React.FC<{
                 background: `linear-gradient(90deg, transparent, ${theme.accent}, transparent)`, opacity: 0.55, transform: 'rotate(-8deg)'
             }} />
             <div style={{ position: 'absolute', top: 0, left: 0, height: 12, width: `${progress * 100}%`, background: theme.accent }} />
-            <AbsoluteFill style={{ padding: '110px 72px 120px', display: 'flex', flexDirection: 'column' }}>
+            <AbsoluteFill style={{ padding: story.layout === 'story' ? '250px 72px 340px' : '110px 72px 120px', display: 'flex', flexDirection: 'column' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 28, marginBottom: 72 }}>
                     {brand.logoFileName ? (
                         <div style={{ width: 132, height: 132, borderRadius: 32, background: '#ffffff', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', flexShrink: 0 }}>

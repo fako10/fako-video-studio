@@ -38,6 +38,9 @@ function defaultPrograms(language: string) {
             params: { hashtags: [...hashtags, 'quiz'], captionIntro: '' } },
         { videoType: 'group-invite', name: 'Invitation au groupe', slots: ['21:00'], minDurationSeconds: 60, maxDurationSeconds: 90,
             params: { ctaUrl: '', useAi: true, hashtags, captionIntro: '' } },
+        // Stories de 15 s : une par question du quiz du même jour (publiées à la main dans les stories).
+        { videoType: 'quiz-story', name: 'Stories quiz', slots: ['12:00', '19:00'], minDurationSeconds: 15, maxDurationSeconds: 15,
+            platforms: [] as SocialPlatform[], params: { hashtags: [...hashtags, 'quiz'], captionIntro: '' } },
         // Vidéo longue : pas de Shorts YouTube (limités à 3 min) ; diffusée en vidéo classique et sur Facebook.
         { videoType: 'weekly-recap', name: 'Récap hebdomadaire', slots: ['18:00'], daysOfWeek: [7], minDurationSeconds: 360, maxDurationSeconds: 600,
             platforms: ['YOUTUBE', 'FACEBOOK'] as SocialPlatform[], params: { conceptCount: 5, quizCount: 14, hashtags, captionIntro: '' } }

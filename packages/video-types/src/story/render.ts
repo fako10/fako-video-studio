@@ -52,7 +52,7 @@ export function extendToMinimum(scenes: StoryScene[], interSceneSilenceSeconds: 
     });
 }
 
-export async function renderStory(input: RenderInput, deps: RenderDeps, outputPath: string, story: { label: string; scenes: DraftScene[]; minTotalSeconds?: number }): Promise<RenderOutput> {
+export async function renderStory(input: RenderInput, deps: RenderDeps, outputPath: string, story: { label: string; scenes: DraftScene[]; minTotalSeconds?: number; layout?: 'video' | 'story'; interSceneSilenceSeconds?: number; backgroundAudio?: { fileName: string; volume: number } }): Promise<RenderOutput> {
     const { video, brand, voice } = input;
     const metering = new MeteringTTSProvider(deps.ttsProvider);
     const say = (text: string | null) => (text ? synthesizeLine(metering, text, video.language, voice, deps.publicDir) : Promise.resolve(null));
@@ -73,7 +73,9 @@ export async function renderStory(input: RenderInput, deps: RenderDeps, outputPa
     const props: BrandedStoryProps = {
         schemaVersion: 1, language: video.language, label: story.label,
         brand: { name: brand.name, website: brand.websiteUrl ? displayUrl(brand.websiteUrl) : brand.name, logoFileName: await stageLogo(brand.logoPath, deps.publicDir) },
-        theme: brand.colors, scenes: extendToMinimum(scenes, 0.35, story.minTotalSeconds), fps: 30, width: 1080, height: 1920, interSceneSilenceSeconds: 0.35
+        theme: brand.colors, scenes: extendToMinimum(scenes, story.interSceneSilenceSeconds ?? 0.35, story.minTotalSeconds), fps: 30, width: 1080, height: 1920,
+        interSceneSilenceSeconds: story.interSceneSilenceSeconds ?? 0.35,
+        ...(story.layout ? { layout: story.layout } : {}), ...(story.backgroundAudio ? { backgroundAudio: story.backgroundAudio } : {})
     };
     assertBrandedStoryProps(props);
     const render = deps.renderAndMeasure ?? renderAndMeasureStory;

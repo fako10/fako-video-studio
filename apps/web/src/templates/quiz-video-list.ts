@@ -13,7 +13,7 @@ function statusPill(status: string): string {
 }
 
 export const VIDEO_TYPE_LABELS: Record<string, string> = {
-    'daily-quiz': 'Quiz du jour', 'explain-concept': 'Explication d\'un concept', 'group-invite': 'Invitation au groupe', 'weekly-recap': 'Récap hebdomadaire'
+    'daily-quiz': 'Quiz du jour', 'explain-concept': 'Explication d\'un concept', 'group-invite': 'Invitation au groupe', 'weekly-recap': 'Récap hebdomadaire', 'quiz-story': 'Story quiz'
 };
 
 /** Sujet lisible d'une vidéo, quel que soit son type. */
@@ -99,6 +99,9 @@ ${flashHtml(options.query ?? {})}
   <label>Générée le<input type="date" name="date" value="${escapeHtml(filters.date ?? '')}"></label>
   <button type="submit">Filtrer</button>
 </form>
+
+${filters.week ? `<div class="actions"><a class="button primary" href="/admin/quiz-videos/week-download?week=${escapeHtml(filters.week)}" download>Télécharger toute la semaine (ZIP)</a>
+  <span class="muted">Toutes les vidéos prêtes de la semaine ${escapeHtml(weekLabel(filters.week))}, stories comprises, rangées par jour.</span></div>` : ''}
 
 <table>
   <thead><tr><th>Aperçu</th><th>Langue</th><th>Type</th><th>Sujet</th><th>Publication prévue</th><th>Générée le</th><th>Durée</th><th>Statut</th><th></th></tr></thead>

@@ -31,7 +31,7 @@ test('le seed crée 2 marques, 3 projets et un programme Quiz du jour par projet
         for (const project of projects) {
             assert.equal(project.settings?.width, 1080);
             assert.equal(project.settings?.height, 1920);
-            assert.deepEqual(project.programs.map(p => p.videoType).sort(), ['daily-quiz', 'explain-concept', 'group-invite', 'weekly-recap']);
+            assert.deepEqual(project.programs.map(p => p.videoType).sort(), ['daily-quiz', 'explain-concept', 'group-invite', 'quiz-story', 'weekly-recap']);
             assert.ok(project.programs.every(p => !p.enabled), 'à activer après configuration de la voix');
             const quiz = project.programs.find(p => p.videoType === 'daily-quiz')!;
             assert.deepEqual(quiz.platforms, ['TIKTOK', 'INSTAGRAM', 'FACEBOOK', 'YOUTUBE', 'SNAPCHAT']);
@@ -48,7 +48,7 @@ test('le seed crée 2 marques, 3 projets et un programme Quiz du jour par projet
         const program = await prisma.program.findFirstOrThrow({ where: { projectId: projects[1].id, videoType: 'daily-quiz' } });
         assert.deepEqual(program.slots, ['10:30']);
         assert.equal(program.enabled, true);
-        assert.equal(await prisma.program.count({ where: { projectId: projects[1].id } }), 4);
+        assert.equal(await prisma.program.count({ where: { projectId: projects[1].id } }), 5);
     } finally {
         await cleanup(prisma);
         await prisma.$disconnect();

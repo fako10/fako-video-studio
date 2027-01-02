@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Prisma, type PrismaClient, type WeeklyBatch } from '@prisma/client';
-import { VideoRequestError, WEEKLY_RECAP } from '@fako/video-types';
+import { QUIZ_STORY, VideoRequestError, WEEKLY_RECAP } from '@fako/video-types';
 import { addDays, computeWeekSlots, weekStartFor, weeklyBatchDueAt, type WeekChoice } from './schedule.js';
 import { registryOf, type RequestDeps } from './deps.js';
 import { requestVideo } from './request.js';
@@ -31,6 +31,15 @@ const isoDate = (date: Date) => date.toISOString().slice(0, 10);
 
 function isUniqueConstraintViolation(error: unknown): boolean {
     return error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002';
+}
+
+/** Une story est périmée quand le quiz du même jour n'est plus celui dont elle a tiré sa question. */
+async function staleStory(prisma: PrismaClient, projectId: string, scheduledDate: string, content: unknown) {
+    const sourceVideoId = (content as { sourceVideoId?: unknown } | null)?.sourceVideoId;
+    const quizSlot = await prisma.scheduledSlot.findFirst({
+        where: { projectId, scheduledDate: dateOnly(scheduledDate), program: { videoType: 'daily-quiz' } }, select: { videoId: true }
+    });
+    return Boolean(quizSlot?.videoId) && quizSlot!.videoId !== sourceVideoId;
 }
 
 /**
@@ -66,8 +75,10 @@ export async function runWeeklyBatch(prisma: PrismaClient, deps: RequestDeps, ba
     try {
         const language = project.language ?? project.languages[0];
         if (!language) throw new VideoRequestError(409, 'No language configured for this project');
+        // Ordre : d'abord les vidéos autonomes, puis les stories (tirées des quiz), puis les récaps.
+        const rank = (videoType: string) => (videoType === WEEKLY_RECAP ? 2 : videoType === QUIZ_STORY ? 1 : 0);
         const programs = (await prisma.program.findMany({ where: { projectId: project.id, enabled: true }, orderBy: { createdAt: 'asc' } }))
-            .sort((a, b) => Number(a.videoType === WEEKLY_RECAP) - Number(b.videoType === WEEKLY_RECAP));
+            .sort((a, b) => rank(a.videoType) - rank(b.videoType));
         const minStart = now.getTime() + config.minLeadMinutes * 60_000;
 
         for (const program of programs) {
@@ -80,11 +91,14 @@ export async function runWeeklyBatch(prisma: PrismaClient, deps: RequestDeps, ba
                 }
                 const existing = await prisma.scheduledSlot.findUnique({
                     where: { programId_scheduledDate_slotTime: { programId: program.id, scheduledDate: dateOnly(slot.scheduledDate), slotTime: slot.slotTime } },
-                    include: { video: { select: { status: true, validationStatus: true } } }
+                    include: { video: { select: { status: true, validationStatus: true, content: true } } }
                 });
-                // À refaire : créneau en échec ou interrompu, vidéo en échec, ou vidéo rejetée dans l'admin.
+                // À refaire : créneau en échec ou interrompu, vidéo en échec, vidéo rejetée dans l'admin,
+                // ou story dont le quiz du jour a été refait entre-temps (sa question n'existe plus).
                 const retry = existing && (existing.status === 'FAILED' || existing.status === 'SKIPPED' || existing.status === 'PENDING'
-                    || (existing.status === 'DISPATCHED' && (!existing.video || existing.video.status === 'FAILED' || existing.video.validationStatus === 'REJECTED')));
+                    || (existing.status === 'DISPATCHED' && (!existing.video || existing.video.status === 'FAILED' || existing.video.validationStatus === 'REJECTED'
+                        || (program.videoType === QUIZ_STORY && existing.video.validationStatus !== 'APPROVED'
+                            && await staleStory(prisma, project.id, slot.scheduledDate, existing.video.content)))));
                 if (existing && !retry) { outcomes.push({ ...where, status: 'EXISTS', videoId: existing.videoId ?? undefined }); continue; }
                 if (slot.scheduledAt.getTime() < minStart) { outcomes.push({ ...where, status: 'TOO_LATE' }); continue; }
 
@@ -109,7 +123,8 @@ export async function runWeeklyBatch(prisma: PrismaClient, deps: RequestDeps, ba
                 }
 
                 try {
-                    const { video } = await requestVideo(prisma, deps, { projectId: project.id, programId: program.id, requestId: randomUUID(), language, week });
+                    const { video } = await requestVideo(prisma, deps, { projectId: project.id, programId: program.id, requestId: randomUUID(), language, week,
+                        slot: { scheduledDate: slot.scheduledDate, slotTime: slot.slotTime } });
                     await prisma.scheduledSlot.update({ where: { id: claimedId }, data: { status: 'DISPATCHED', videoId: video.id, dispatchedAt: new Date() } });
                     outcomes.push({ ...where, status: 'DISPATCHED', videoId: video.id });
                 } catch (error) {

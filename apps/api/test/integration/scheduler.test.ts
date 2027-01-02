@@ -153,6 +153,36 @@ test('le récap hebdomadaire passe en dernier et reprend les questions de la mê
     } finally { await f.cleanup(); }
 });
 
+test('stories : une par question du quiz du même jour, préparées après les quiz, et refaites si le quiz est refait', async () => {
+    const f = await fixture(['16:00']);
+    const fr = f.byLanguage('fr');
+    const provider = new MockContentSourceProvider(questions('fr', 60, 'fr'));
+    try {
+        // Créé avant le quiz : l'ordre d'exécution ne dépend pas de l'ordre de création.
+        const stories = await f.prisma.program.create({ data: { projectId: fr.project.id, videoType: 'quiz-story', name: 'Stories quiz', enabled: true,
+            slots: ['19:00', '12:00'], createdAt: new Date('2020-01-01T00:00:00.000Z'), minDurationSeconds: 15, maxDurationSeconds: 15 } });
+        const first = await f.runWeek(fr.project.id, provider, WEEK, BEFORE);
+        assert.equal(first.summary!.failed, 0, JSON.stringify(first.summary!.failures));
+        assert.equal(first.summary!.dispatched, 7 + 14);
+        const storySlots = await f.prisma.scheduledSlot.findMany({ where: { programId: stories.id }, include: { video: true }, orderBy: { scheduledAt: 'asc' } });
+        assert.equal(storySlots.length, 14);
+        const monday = await f.prisma.scheduledSlot.findFirstOrThrow({ where: { programId: fr.program.id, scheduledDate: new Date(`${WEEK}T00:00:00.000Z`) }, include: { video: true } });
+        const quizQuestions = [monday.video!.questionId, (monday.video!.content as { extraQuestions: { questionId: string }[] }).extraQuestions[0].questionId];
+        const [noon, evening] = storySlots.slice(0, 2).map(s => s.video!.content as { sourceVideoId: string; questionIndex: number; questionId: string });
+        assert.deepEqual([noon.questionId, evening.questionId], quizQuestions, '12:00 → 1re question, 19:00 → 2e question');
+        assert.equal(noon.sourceVideoId, monday.videoId);
+        assert.equal(storySlots[0].video!.videoType, 'quiz-story');
+
+        // Le quiz du lundi est rejeté puis refait : ses deux stories sont refaites avec les nouvelles questions.
+        await f.prisma.video.update({ where: { id: monday.videoId! }, data: { validationStatus: 'REJECTED' } });
+        const second = await f.runWeek(fr.project.id, provider, WEEK, BEFORE);
+        assert.deepEqual([second.summary!.dispatched, second.summary!.failed], [3, 0], '1 quiz + 2 stories');
+        const newMonday = await f.prisma.scheduledSlot.findFirstOrThrow({ where: { id: monday.id } });
+        const refreshed = await f.prisma.scheduledSlot.findMany({ where: { programId: stories.id, scheduledDate: new Date(`${WEEK}T00:00:00.000Z`) }, include: { video: true } });
+        assert.ok(refreshed.every(s => (s.video!.content as { sourceVideoId: string }).sourceVideoId === newMonday.videoId));
+    } finally { await f.cleanup(); }
+});
+
 test('génération automatique : la semaine suivante est demandée une seule fois, à partir du jour et de l\'heure réglés', async () => {
     const f = await fixture(['09:00']);
     const provider = new MockContentSourceProvider([...questions('fr', 10, 'fr'), ...questions('nl', 10, 'nl')]);

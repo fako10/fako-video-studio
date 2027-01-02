@@ -35,6 +35,8 @@ export type PrepareContext<P> = {
     questionId?: string;
     /** Semaine du lot hebdomadaire (dates locales AAAA-MM-JJ, lundi et dimanche), si la vidéo en fait partie. */
     week?: { start: string; end: string };
+    /** Créneau du lot hebdomadaire pour lequel la vidéo est préparée (date locale et heure). */
+    slot?: { scheduledDate: string; slotTime: string };
 };
 
 export type PrepareDeps = {

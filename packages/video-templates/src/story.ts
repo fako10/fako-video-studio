@@ -37,6 +37,10 @@ export type BrandedStoryProps = {
     scenes: StoryScene[];
     fps: number; width: number; height: number;
     interSceneSilenceSeconds: number;
+    /** Fond sonore joué en boucle sous toute la vidéo (stories). */
+    backgroundAudio?: { fileName: string; volume: number } | null;
+    /** « story » : marges haute et basse élargies pour les interfaces des stories (barre de progression, réponse). */
+    layout?: 'video' | 'story';
 };
 
 const NARRATION_BUFFER = 0.4;
@@ -101,7 +105,9 @@ const validateProps = new Ajv({ allErrors: true }).compile({
         label: text(80),
         scenes: { type: 'array', minItems: 1, maxItems: 200, items: scene },
         fps: { type: 'integer', minimum: 1, maximum: 60 }, width: { type: 'integer', minimum: 1 }, height: { type: 'integer', minimum: 1 },
-        interSceneSilenceSeconds: { type: 'number', minimum: 0, maximum: 5 }
+        interSceneSilenceSeconds: { type: 'number', minimum: 0, maximum: 5 },
+        backgroundAudio: nullable({ type: 'object', additionalProperties: false, required: ['fileName', 'volume'], properties: { fileName, volume: { type: 'number', minimum: 0, maximum: 1 } } }),
+        layout: { enum: ['video', 'story'] }
     }
 });
 

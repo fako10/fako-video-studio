@@ -15,6 +15,7 @@ import { publicationsNewPage } from '../templates/publications-new.js';
 import { quizVideoDetailPage } from '../templates/quiz-video-detail.js';
 import { quizVideoListPage } from '../templates/quiz-video-list.js';
 import { socialSettingsPage } from '../templates/social-settings.js';
+import { buildWeekZip, listWeekVideos } from '../week-zip.js';
 
 const PLATFORMS: readonly SocialPlatform[] = ['TIKTOK', 'INSTAGRAM', 'FACEBOOK'];
 function isPlatform(value: string): value is SocialPlatform { return (PLATFORMS as readonly string[]).includes(value); }
@@ -127,6 +128,26 @@ export const adminRoutes: FastifyPluginAsync<{ apiClient: ApiClient; projectSlug
         // Node's fetch ReadableStream and node:stream/web's expected type disagree on a buffer-view
         // generic parameter that doesn't affect runtime behavior; this cast is the standard workaround.
         return reply.send(Readable.fromWeb(preview.body as Parameters<typeof Readable.fromWeb>[0]));
+    });
+
+    // Toutes les vidéos rendues d'une semaine (validées ou à valider, stories comprises), en un ZIP :
+    // un dossier par jour. Doit être déclarée avant /admin/quiz-videos/:id.
+    app.get<{ Querystring: { week?: string } }>('/admin/quiz-videos/week-download', async (request, reply) => {
+        const username = getSessionUser(request)!;
+        const week = request.query.week ?? '';
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(week)) return reply.code(400).type('text/plain').send('Semaine invalide');
+        try {
+            const projectId = await resolveProjectId(request);
+            const project = await apiClient.getProject(projectId);
+            const videos = await listWeekVideos(apiClient, projectId, week);
+            if (!videos.length) return flashRedirect(reply, '/admin/quiz-videos', 'Aucune vidéo prête pour cette semaine.', true);
+            const root = `${project.slug ?? 'projet'}-semaine-du-${week}`;
+            reply.code(200).header('Cache-Control', 'private, no-store').header('X-Content-Type-Options', 'nosniff')
+                .header('Content-Disposition', `attachment; filename="${root}.zip"`).type('application/zip');
+            return reply.send(buildWeekZip(apiClient, videos, root, project.timezone));
+        } catch (error) {
+            return reply.code(error instanceof ApiError ? error.statusCode : 500).type('text/html').send(errorPage(username, errorMessage(error)));
+        }
     });
 
     // Téléchargement du MP4 (même flux que l'aperçu, mais en pièce jointe avec un nom de fichier lisible).

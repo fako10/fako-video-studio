@@ -24,6 +24,8 @@ export const BrandedStory: React.FC<BrandedStoryProps> = story => {
     const total = storyDurationInFrames(story);
     let elapsed = 0;
     return (
+        <>
+        {story.backgroundAudio ? <Audio src={staticFile(story.backgroundAudio.fileName)} volume={story.backgroundAudio.volume} loop /> : null}
         <Series>
             {story.scenes.map((scene, index) => {
                 const seconds = sceneSeconds(scene);
@@ -44,5 +46,6 @@ export const BrandedStory: React.FC<BrandedStoryProps> = story => {
                 );
             })}
         </Series>
+        </>
     );
 };

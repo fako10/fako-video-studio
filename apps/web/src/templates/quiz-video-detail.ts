@@ -36,6 +36,13 @@ function contentCard(v: QuizVideo): string {
     <dt>Origine</dt><dd>Variante ${Number(content.variant) + 1}${content.aiRewritten ? ', reformulée par l\'IA' : ''}</dd>
   </dl></div>`;
     }
+    if (type === 'quiz-story' && content.question) {
+        return `<div class="card"><h2 style="margin-top:0;">Contenu à relire</h2><dl class="trace">
+    <dt>Question</dt><dd>${escapeHtml(content.question.question)}</dd>
+    <dt>Propositions</dt><dd>${(content.question.options as { id: string; text: string }[]).map(o => `${o.id === content.question.correctOptionIds?.[0] ? '✅' : '•'} ${escapeHtml(o.text)}`).join('<br>')}</dd>
+    <dt>Origine</dt><dd>Question ${Number(content.questionIndex) + 1} du <a href="/admin/quiz-videos/${escapeHtml(content.sourceVideoId)}">quiz du même jour</a> · ${escapeHtml(content.questionId)}</dd>
+  </dl></div>`;
+    }
     if (type === 'weekly-recap') {
         return `<div class="card"><h2 style="margin-top:0;">Contenu à relire</h2><dl class="trace">
     <dt>Concepts</dt><dd>${(content.concepts as { title: string }[] ?? []).map(c => `• ${escapeHtml(c.title)}`).join('<br>') || '—'}</dd>

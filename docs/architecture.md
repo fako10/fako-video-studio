@@ -41,6 +41,7 @@ sans validation humaine.
 | `daily-quiz` | Quiz du jour | Deux questions de la source de contenu, en rotation (la seconde tracée dans `content.extraQuestions`) | `BrandedStory` |
 | `explain-concept` | Explication d'un concept | Un thème (catégorie de questions ou liste fournie), script écrit par l'IA à partir des explications officielles | Template `BrandedStory` |
 | `group-invite` | Invitation au groupe | Publicité pour la fonctionnalité Groupes ; variantes en rotation, reformulées par l'IA si configurée | `BrandedStory` |
+| `quiz-story` | Story quiz | Une question du quiz du même jour (1er créneau → 1re question, 2e → 2e), 15 s, réponse à la fin, fond sonore généré, sans voix off ; refaite si le quiz est refait | `BrandedStory` (format story) |
 | `weekly-recap` | Récap hebdomadaire | Concepts et questions de la semaine, complétés par des questions peu utilisées (~8 min) | `BrandedStory` |
 
 `BrandedStory` (`packages/video-templates/src/BrandedStory`) habille chaque vidéo aux couleurs de la
@@ -102,3 +103,10 @@ API correspondante : `GET /videos/:id/publication-plan`, `POST /videos/:id/appro
 `npm run db:seed --workspace=@fako/api` crée les marques RijPermis et MonPermisEnPoche, les projets
 RijPermis FR, RijPermis NL et MonPermisEnPoche FR, et un programme « Quiz du jour » désactivé par
 projet. Il ne modifie jamais une configuration existante.
+
+## Téléchargement d'une semaine
+
+Dans l'admin, la liste des vidéos filtrée sur une semaine propose « Télécharger toute la semaine (ZIP) » :
+toutes les vidéos rendues de la semaine (validées ou à valider, stories comprises), un dossier par jour,
+fichiers nommés `HHhMM-type-sujet-id.mp4` (heure locale du projet). L'archive est produite au fil de
+l'eau, une vidéo à la fois (`apps/web/src/week-zip.ts`).

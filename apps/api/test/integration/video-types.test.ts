@@ -142,6 +142,33 @@ test('Quiz du jour : habillé aux couleurs de la marque, question, propositions 
     } finally { await f.cleanup(); }
 });
 
+test('Story quiz : 15 s, format story, fond sonore, sans voix off, bonne réponse à la fin', async () => {
+    const f = await fixture();
+    try {
+        const quizProgram = await f.program('daily-quiz');
+        const storyProgram = await f.program('quiz-story', {}, { slots: ['12:00', '19:00'] });
+        const quiz = (await requestVideo(f.prisma, f.deps(), { projectId: f.project.id, programId: quizProgram.id, requestId: randomUUID() })).video;
+        await f.prisma.scheduledSlot.create({ data: { projectId: f.project.id, programId: quizProgram.id, language: 'fr', scheduledDate: new Date('2027-01-04T00:00:00.000Z'),
+            slotTime: '16:00', scheduledAt: new Date('2027-01-04T15:00:00.000Z'), status: 'DISPATCHED', videoId: quiz.id } });
+        await assert.rejects(requestVideo(f.prisma, f.deps(), { projectId: f.project.id, programId: storyProgram.id, requestId: randomUUID(), slot: { scheduledDate: '2027-01-05', slotTime: '12:00' } }), /No daily quiz this day/);
+        const story = (await requestVideo(f.prisma, f.deps(), { projectId: f.project.id, programId: storyProgram.id, requestId: randomUUID(), slot: { scheduledDate: '2027-01-04', slotTime: '19:00' } })).video;
+        const extra = (quiz.content as { extraQuestions: { questionId: string }[] }).extraQuestions[0];
+        assert.equal((story.content as { questionId: string }).questionId, extra.questionId, '19:00 = 2e créneau = 2e question');
+
+        const ttsCalls = (f.renderDeps.ttsProvider as MockTTSProvider).calls;
+        await generateVideo(f.prisma, story.id, f.renderDeps, { attempt: 1, maxAttempts: 3 });
+        const props = f.rendered.at(-1)!;
+        assert.equal(props.layout, 'story');
+        assert.ok(props.backgroundAudio?.fileName.endsWith('.wav'));
+        await access(join(f.renderDeps.publicDir, props.backgroundAudio!.fileName));
+        assert.deepEqual(props.scenes.map(s => s.kind), ['quiz']);
+        assert.equal(props.scenes.reduce((sum, s) => sum + sceneSeconds(s) + props.interSceneSilenceSeconds, 0), 15);
+        assert.ok(props.scenes.every(s => !s.narration), 'pas de voix off');
+        assert.equal((f.renderDeps.ttsProvider as MockTTSProvider).calls, ttsCalls, 'aucun crédit ElevenLabs consommé');
+        await f.prisma.scheduledSlot.deleteMany({ where: { projectId: f.project.id } });
+    } finally { await f.cleanup(); }
+});
+
 test('Explication d\'un concept : un script de l\'IA hors format est refusé', async () => {
     const f = await fixture();
     try {
