@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import './_test-env.js';
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { access, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -10,13 +10,13 @@ import { MockTTSProvider } from '@fako/ai-providers';
 import { LocalMediaStorage, MockContentSourceProvider, mockQuestion, type SourceQuestion } from '@fako/content-sources';
 import { LocalVideoStorage } from '@fako/media-engine';
 import { generateVideo, requestVideo } from '@fako/video-pipeline';
-import type { BrandedStoryProps } from '@fako/video-templates';
+import { sceneSeconds, type BrandedStoryProps } from '@fako/video-templates';
 import type { ConceptContent, InviteContent, JsonRequest, RecapContent, TextGenerator } from '@fako/video-types';
 
 const brandAssetsRoot = resolve(import.meta.dirname, '../../../../assets/brands');
 
 function question(id: string, category: string, withExplanation = true): SourceQuestion {
-    return { ...mockQuestion, id, category, question: `Question ${id} ?`,
+    return { ...mockQuestion, id, category, question: `Question ${id} ?`, contentHash: `sha256:${createHash('sha256').update(id).digest('hex')}`,
         explanation: withExplanation ? { text: `Explication officielle ${id}.`, status: 'APPROVED' } : null };
 }
 
@@ -111,14 +111,24 @@ test('Explication d\'un concept : thème choisi en rotation, script écrit à pa
 test('Quiz du jour : habillé aux couleurs de la marque, question, propositions et réponse reprises telles quelles', async () => {
     const f = await fixture();
     try {
-        const program = await f.program('daily-quiz');
+        const program = await f.program('daily-quiz', {}, { minDurationSeconds: 60, maxDurationSeconds: 90 });
         const { video } = await requestVideo(f.prisma, f.deps(), { projectId: f.project.id, programId: program.id, requestId: randomUUID() });
         const source = video.snapshot as unknown as SourceQuestion;
         await generateVideo(f.prisma, video.id, f.renderDeps, { attempt: 1, maxAttempts: 3 });
         assert.equal((await f.prisma.video.findUniqueOrThrow({ where: { id: video.id } })).status, 'WAITING_APPROVAL');
         const props = f.rendered.at(-1)!;
         assert.equal(props.label, 'Quiz');
-        assert.deepEqual(props.scenes.map(s => s.kind), ['title', 'quiz', 'cta']);
+        assert.deepEqual(props.scenes.map(s => s.kind), ['title', 'quiz', 'quiz', 'cta'], 'deux questions par vidéo');
+        const extra = (video.content as { extraQuestions: { questionId: string; snapshot: SourceQuestion }[] }).extraQuestions;
+        assert.equal(extra.length, 1);
+        assert.notEqual(extra[0].questionId, source.id);
+        const second = props.scenes[2];
+        assert.ok(second.kind === 'quiz' && second.question === extra[0].snapshot.question);
+        assert.match(second.narrationText!, /^Deuxième question\./);
+        // Durée minimale du programme (60 s par défaut) : le manque est ajouté après les réponses.
+        const total = props.scenes.reduce((sum, s) => sum + sceneSeconds(s) + props.interSceneSilenceSeconds, 0);
+        assert.ok(total >= 59.9, `durée ${total}`);
+        assert.ok(props.scenes.filter(s => s.kind === 'quiz').every(s => s.kind === 'quiz' && (s.revealHoldSeconds ?? 0) > 0));
         assert.equal(props.theme.primary, '#1e6fe8', 'palette de la marque du projet');
         assert.ok(props.brand.logoFileName, 'le logo de la marque est intégré');
         const quiz = props.scenes[1];

@@ -6,7 +6,7 @@ import type { VideoTypeModule } from '../contract.js';
 import { VideoRequestError } from '../errors.js';
 import { getQuestionUsageStats } from '../daily-quiz/rotation.js';
 import { listFullCatalogue } from '../daily-quiz/select.js';
-import { DAILY_QUIZ } from '../daily-quiz/index.js';
+import { DAILY_QUIZ, extraQuestionsOf } from '../daily-quiz/index.js';
 import { EXPLAIN_CONCEPT, type ConceptContent } from '../explain-concept/index.js';
 import { renderStory, type DraftScene } from '../story/render.js';
 import { displayUrl, storyStrings } from '../story/i18n.js';
@@ -73,8 +73,9 @@ export const weeklyRecap: VideoTypeModule<WeeklyRecapParams> = {
         const questions: RecapQuestion[] = [];
         const seen = new Set<string>();
         for (const video of weekVideos.filter(v => v.videoType === DAILY_QUIZ && v.snapshot)) {
-            const question = video.snapshot as unknown as SourceQuestion;
-            if (questions.length < params.quizCount && usable(question) && !seen.has(question.id)) { questions.push(toRecapQuestion(question)); seen.add(question.id); }
+            for (const question of [video.snapshot as unknown as SourceQuestion, ...extraQuestionsOf(video.content).map(extra => extra.snapshot)]) {
+                if (questions.length < params.quizCount && usable(question) && !seen.has(question.id)) { questions.push(toRecapQuestion(question)); seen.add(question.id); }
+            }
         }
         // Complément : questions les moins utilisées de la source, pour atteindre la durée visée.
         if (questions.length < params.quizCount && deps.contentSource) {

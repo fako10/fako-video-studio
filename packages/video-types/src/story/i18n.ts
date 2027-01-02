@@ -5,6 +5,7 @@ export type StoryStrings = {
     answerIs: (letter: string, text: string) => string; option: (letter: string, text: string) => string;
     defaultCta: (brand: string) => string; defaultCtaText: string; recapOutro: (brand: string) => string;
     quizLabel: string; quizKicker: string; quizTitle: string; quizIntro: string; quizOutro: (brand: string) => string;
+    quizTitleMany: (count: number) => string; quizIntroMany: (count: number) => string; questionNumber: (n: number) => string;
 };
 
 const strings: Record<'fr' | 'nl', StoryStrings> = {
@@ -18,7 +19,10 @@ const strings: Record<'fr' | 'nl', StoryStrings> = {
         recapOutro: (brand: string) => `C'est tout pour cette semaine. Continue à t'entraîner sur ${brand}, et rendez-vous la semaine prochaine !`,
         quizLabel: 'Quiz', quizKicker: 'Quiz du jour', quizTitle: 'Sauras-tu trouver la bonne réponse ?',
         quizIntro: 'Quiz du jour ! Sauras-tu trouver la bonne réponse ?',
-        quizOutro: (brand: string) => `Tu veux d'autres questions comme celle-ci ? Entraîne-toi sur ${brand} !`
+        quizOutro: (brand: string) => `Tu veux d'autres questions comme celles-ci ? Entraîne-toi sur ${brand} !`,
+        quizTitleMany: (count: number) => `${count} questions : sauras-tu trouver les bonnes réponses ?`,
+        quizIntroMany: (count: number) => `Quiz du jour ! ${count} questions, sauras-tu trouver les bonnes réponses ?`,
+        questionNumber: (n: number) => (n === 1 ? 'Première question.' : n === 2 ? 'Deuxième question.' : `Question ${n}.`)
     },
     nl: {
         conceptLabel: 'Uitleg', conceptKicker: 'Het begrip van de dag', remember: 'Onthoud', tip: 'Tip',
@@ -30,7 +34,10 @@ const strings: Record<'fr' | 'nl', StoryStrings> = {
         recapOutro: (brand: string) => `Dat was het voor deze week. Blijf oefenen op ${brand} en tot volgende week!`,
         quizLabel: 'Quiz', quizKicker: 'Quiz van de dag', quizTitle: 'Weet jij het juiste antwoord?',
         quizIntro: 'Quiz van de dag! Weet jij het juiste antwoord?',
-        quizOutro: (brand: string) => `Wil je meer vragen zoals deze? Oefen op ${brand}!`
+        quizOutro: (brand: string) => `Wil je meer vragen zoals deze? Oefen op ${brand}!`,
+        quizTitleMany: (count: number) => `${count} vragen: weet jij de juiste antwoorden?`,
+        quizIntroMany: (count: number) => `Quiz van de dag! ${count} vragen, weet jij de juiste antwoorden?`,
+        questionNumber: (n: number) => (n === 1 ? 'Eerste vraag.' : n === 2 ? 'Tweede vraag.' : `Vraag ${n}.`)
     }
 };
 export function storyStrings(language: string): StoryStrings {

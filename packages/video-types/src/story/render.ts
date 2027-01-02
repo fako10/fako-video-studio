@@ -5,7 +5,7 @@ import { extname, join } from 'node:path';
 import { getVideoMetadata } from '@remotion/renderer';
 import { MeteringTTSProvider } from '@fako/ai-providers';
 import { renderComposition, stageQrCode, synthesizeLine } from '@fako/media-engine';
-import { assertBrandedStoryProps, type BrandedStoryProps, type StoryScene } from '@fako/video-templates';
+import { assertBrandedStoryProps, sceneSeconds, type BrandedStoryProps, type StoryScene } from '@fako/video-templates';
 import type { RenderAndMeasure, RenderDeps, RenderInput, RenderOutput } from '../contract.js';
 import { displayUrl } from './i18n.js';
 
@@ -33,7 +33,26 @@ async function stageLogo(logoPath: string | undefined, publicDir: string) {
 
 // Transforme des scènes « brouillon » en vidéo : voix off de chaque texte (mesurée, jamais devinée),
 // logo et QR codes déposés dans le dossier public, puis rendu de la composition BrandedStory.
-export async function renderStory(input: RenderInput, deps: RenderDeps, outputPath: string, story: { label: string; scenes: DraftScene[] }): Promise<RenderOutput> {
+// Durée minimale : si la vidéo, une fois les voix off mesurées, reste plus courte que la durée
+// minimale du programme, le manque est ajouté là où il ne coupe rien : après la réponse des quiz
+// (le temps de lire la bonne réponse), sinon sur les points clés et l'écran final (QR code).
+export function extendToMinimum(scenes: StoryScene[], interSceneSilenceSeconds: number, minTotalSeconds: number | undefined): StoryScene[] {
+    if (!minTotalSeconds) return scenes;
+    const total = scenes.reduce((sum, scene) => sum + sceneSeconds(scene) + interSceneSilenceSeconds, 0);
+    const missing = minTotalSeconds - total;
+    if (missing <= 0.05) return scenes;
+    const quizzes = scenes.filter(scene => scene.kind === 'quiz');
+    const targets = quizzes.length ? quizzes : scenes.filter(scene => scene.kind === 'points' || scene.kind === 'cta');
+    const pool = targets.length ? targets : scenes;
+    const share = Math.ceil((missing / pool.length) * 10) / 10;
+    return scenes.map(scene => {
+        if (!pool.includes(scene)) return scene;
+        if (scene.kind === 'quiz') return { ...scene, revealHoldSeconds: (scene.revealHoldSeconds ?? 0) + share };
+        return { ...scene, minSeconds: Math.min(600, sceneSeconds(scene) + share) };
+    });
+}
+
+export async function renderStory(input: RenderInput, deps: RenderDeps, outputPath: string, story: { label: string; scenes: DraftScene[]; minTotalSeconds?: number }): Promise<RenderOutput> {
     const { video, brand, voice } = input;
     const metering = new MeteringTTSProvider(deps.ttsProvider);
     const say = (text: string | null) => (text ? synthesizeLine(metering, text, video.language, voice, deps.publicDir) : Promise.resolve(null));
@@ -54,7 +73,7 @@ export async function renderStory(input: RenderInput, deps: RenderDeps, outputPa
     const props: BrandedStoryProps = {
         schemaVersion: 1, language: video.language, label: story.label,
         brand: { name: brand.name, website: brand.websiteUrl ? displayUrl(brand.websiteUrl) : brand.name, logoFileName: await stageLogo(brand.logoPath, deps.publicDir) },
-        theme: brand.colors, scenes, fps: 30, width: 1080, height: 1920, interSceneSilenceSeconds: 0.35
+        theme: brand.colors, scenes: extendToMinimum(scenes, 0.35, story.minTotalSeconds), fps: 30, width: 1080, height: 1920, interSceneSilenceSeconds: 0.35
     };
     assertBrandedStoryProps(props);
     const render = deps.renderAndMeasure ?? renderAndMeasureStory;

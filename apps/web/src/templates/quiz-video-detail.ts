@@ -52,6 +52,8 @@ function contentCard(v: QuizVideo): string {
     <dt>snapshotHash</dt><dd>${pretty(v.snapshotHash)}</dd>
     <dt>Fournisseur</dt><dd>${pretty(v.sourceId)} (${pretty(v.origin)})</dd>
     <dt>Vérification de publication</dt><dd>${escapeHtml(v.checkStatus)}${v.checkedAt ? ` — ${escapeHtml(new Date(v.checkedAt).toLocaleString('fr-BE'))}` : ''}</dd>
+    ${(content.extraQuestions as { questionId: string; contentHash: string; snapshot?: { question?: string } }[] ?? []).map((extra, index) => `
+    <dt>Question ${index + 2}</dt><dd>${pretty(extra.snapshot?.question)}<br><span class="muted">${escapeHtml(extra.questionId)} · ${escapeHtml(extra.contentHash)}</span></dd>`).join('')}
   </dl>
 </div>`;
 }

@@ -32,11 +32,11 @@ export const factorySeed = {
 function defaultPrograms(language: string) {
     const hashtags = language === 'nl' ? ['rijbewijs', 'theorie', 'verkeersregels'] : ['permis', 'codedelaroute', 'examen'];
     return [
-        { videoType: 'explain-concept', name: 'Explication d\'un concept', slots: ['09:00'], minDurationSeconds: 30, maxDurationSeconds: 60,
+        { videoType: 'explain-concept', name: 'Explication d\'un concept', slots: ['09:00'], minDurationSeconds: 60, maxDurationSeconds: 90,
             params: { themes: [], allowGeneralKnowledge: false, country: 'Belgique', hashtags, captionIntro: '', ctaHeading: '', ctaText: '' } },
-        { videoType: 'daily-quiz', name: 'Quiz du jour', slots: ['16:00'], minDurationSeconds: 30, maxDurationSeconds: 60,
+        { videoType: 'daily-quiz', name: 'Quiz du jour', slots: ['16:00'], minDurationSeconds: 60, maxDurationSeconds: 90,
             params: { hashtags: [...hashtags, 'quiz'], captionIntro: '' } },
-        { videoType: 'group-invite', name: 'Invitation au groupe', slots: ['21:00'], minDurationSeconds: 20, maxDurationSeconds: 40,
+        { videoType: 'group-invite', name: 'Invitation au groupe', slots: ['21:00'], minDurationSeconds: 60, maxDurationSeconds: 90,
             params: { ctaUrl: '', useAi: true, hashtags, captionIntro: '' } },
         // Vidéo longue : pas de Shorts YouTube (limités à 3 min) ; diffusée en vidéo classique et sur Facebook.
         { videoType: 'weekly-recap', name: 'Récap hebdomadaire', slots: ['18:00'], daysOfWeek: [7], minDurationSeconds: 360, maxDurationSeconds: 600,

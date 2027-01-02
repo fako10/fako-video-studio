@@ -64,3 +64,16 @@ test('a missing video id is a clear 404, not a crash', async () => {
         assert.match(response.body, /Quiz video not found/);
     } finally { await app.close(); }
 });
+
+test('quiz à deux questions : la deuxième question est affichée avec sa trace', async () => {
+    const { app, apiClient } = await buildTestApp();
+    apiClient.videos.set('vid-1', sampleQuizVideo({ content: { questionId: 'q-1', extraQuestions: [{ questionId: 'q-2', contentHash: 'sha256:abc', snapshot: { question: 'Deuxième énoncé ?' } }] } }));
+    try {
+        const cookies = await loginAndGetCookie(app);
+        const page = await app.inject({ url: '/admin/quiz-videos/vid-1', cookies });
+        assert.equal(page.statusCode, 200);
+        assert.match(page.body, /Question 2/);
+        assert.match(page.body, /Deuxième énoncé \?/);
+        assert.match(page.body, /q-2 · sha256:abc/);
+    } finally { await app.close(); }
+});

@@ -138,7 +138,7 @@ export const explainConcept: VideoTypeModule<ExplainConceptParams> = {
         }
     },
     defaultParams: { themes: [], allowGeneralKnowledge: false, country: 'Belgique', hashtags: [], captionIntro: '', ctaHeading: '', ctaText: '' },
-    defaultDuration: { minSeconds: 30, maxSeconds: 60 },
+    defaultDuration: { minSeconds: 60, maxSeconds: 90 },
     requiresContentSource: false,
 
     async prepare(context, deps) {
@@ -150,7 +150,7 @@ export const explainConcept: VideoTypeModule<ExplainConceptParams> = {
         if (!sourced && !context.params.allowGeneralKnowledge) throw new VideoRequestError(409, `Not enough sourced facts for the theme "${topic}"`);
         const script = await writeConceptScript(deps.textGenerator, {
             topic, language: context.language, brandName: context.brand.name, country: context.params.country, facts,
-            minSeconds: context.program?.minDurationSeconds ?? 30, maxSeconds: context.program?.maxDurationSeconds ?? 60, sourced
+            minSeconds: context.program?.minDurationSeconds ?? 60, maxSeconds: context.program?.maxDurationSeconds ?? 90, sourced
         });
         const content: ConceptContent = { topic, sourced, facts, script };
         return { title: script.title, content: content as never };
@@ -162,6 +162,7 @@ export const explainConcept: VideoTypeModule<ExplainConceptParams> = {
         const params = { ...explainConcept.defaultParams, ...(input.program?.params as Partial<ExplainConceptParams> ?? {}) };
         const url = input.brand.websiteUrl;
         return renderStory(input, deps, outputPath, {
+            minTotalSeconds: input.program?.minDurationSeconds,
             label: t.conceptLabel,
             scenes: [
                 { kind: 'title', kicker: t.conceptKicker, title: script.title, subtitle: script.hook, narrationText: script.narration.intro, minSeconds: 3 },

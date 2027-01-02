@@ -44,8 +44,8 @@ test('catalogue : types de vidéos, marques et programmes, avec validation des p
         assert.equal(created.statusCode, 201, created.body);
         const program = created.json();
         assert.equal(program.enabled, false);
-        assert.equal(program.minDurationSeconds, 30);
-        assert.equal(program.maxDurationSeconds, 60);
+        assert.equal(program.minDurationSeconds, 60, 'au moins une minute par défaut');
+        assert.equal(program.maxDurationSeconds, 90);
         assert.deepEqual(program.params, { hashtags: ['permis'], captionIntro: '' }, 'valeurs par défaut du type complétées');
 
         assert.equal((await app.inject({ method: 'PATCH', url: `/programs/${program.id}`, headers, payload: { slots: ['25:00'] } })).statusCode, 400);

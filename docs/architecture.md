@@ -38,7 +38,7 @@ sans validation humaine.
 
 | Identifiant | Nom | Contenu | Rendu |
 | --- | --- | --- | --- |
-| `daily-quiz` | Quiz du jour | Une question de la source de contenu, en rotation | `BrandedStory` |
+| `daily-quiz` | Quiz du jour | Deux questions de la source de contenu, en rotation (la seconde tracée dans `content.extraQuestions`) | `BrandedStory` |
 | `explain-concept` | Explication d'un concept | Un thème (catégorie de questions ou liste fournie), script écrit par l'IA à partir des explications officielles | Template `BrandedStory` |
 | `group-invite` | Invitation au groupe | Publicité pour la fonctionnalité Groupes ; variantes en rotation, reformulées par l'IA si configurée | `BrandedStory` |
 | `weekly-recap` | Récap hebdomadaire | Concepts et questions de la semaine, complétés par des questions peu utilisées (~8 min) | `BrandedStory` |
@@ -48,6 +48,8 @@ marque (palette de `Brand.colors`, logo de `assets/brands`) et enchaîne des sc�
 points clés, quiz, appel à l'action avec QR code. Chaque scène dure au moins le temps de sa voix off.
 Les polices Sora (titres) et Public Sans (texte), celles de rijpermis.be, sont embarquées dans le bundle
 (`packages/video-templates/src/fonts.tsx`, paquets `@fontsource`, licence OFL) : rien n'est téléchargé au rendu.
+Si une vidéo reste plus courte que la durée minimale de son programme (60 s pour les vidéos quotidiennes),
+le manque est ajouté après les réponses des quiz, sinon sur les points clés et l'écran final (`extendToMinimum`).
 
 L'IA (OpenAI, `AI_PROVIDER=openai`) n'écrit que le texte des concepts et des invitations. Pour les
 concepts, elle n'utilise que les faits issus de la source, sauf si `allowGeneralKnowledge` est activé

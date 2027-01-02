@@ -74,7 +74,7 @@ const scriptSchema = {
 export function checkInviteScript(script: InviteScript) {
     const ok = script.title.length > 0 && script.title.length <= 80 && script.kicker.length <= 50 && script.steps.length === 3
         && script.steps.every(step => step.length > 0 && step.length <= 90) && script.ctaHeading.length <= 50 && script.ctaText.length <= 120
-        && Object.values(script.narration).every(text => text.length > 0 && text.length <= 600);
+        && Object.values(script.narration).every(text => text.length > 0 && text.length <= 900);
     if (!ok) throw new VideoRequestError(502, 'AI script does not respect the expected format');
     return script;
 }
@@ -93,7 +93,7 @@ export const groupInvite: VideoTypeModule<GroupInviteParams> = {
         }
     },
     defaultParams: { ctaUrl: '', useAi: true, hashtags: [], captionIntro: '' },
-    defaultDuration: { minSeconds: 20, maxSeconds: 40 },
+    defaultDuration: { minSeconds: 60, maxSeconds: 90 },
     requiresContentSource: false,
 
     async prepare(context, deps) {
@@ -106,7 +106,7 @@ export const groupInvite: VideoTypeModule<GroupInviteParams> = {
         // La reformulation par l'IA est un bonus : si elle échoue (crédit épuisé, limite de débit…),
         // la variante écrite à la main est utilisée telle quelle, et la vidéo est quand même produite.
         if (context.params.useAi && deps.textGenerator) try {
-            const words = Math.round(((context.program?.minDurationSeconds ?? 20) + (context.program?.maxDurationSeconds ?? 40)) / 2 * WORDS_PER_SECOND);
+            const words = Math.round(((context.program?.minDurationSeconds ?? 60) + (context.program?.maxDurationSeconds ?? 90)) / 2 * WORDS_PER_SECOND);
             const { value } = await deps.textGenerator.generateJson<InviteScript>({
                 name: 'invite_script', schema: scriptSchema,
                 instructions: [
@@ -134,6 +134,7 @@ export const groupInvite: VideoTypeModule<GroupInviteParams> = {
         const params = { ...groupInvite.defaultParams, ...(input.program?.params as Partial<GroupInviteParams> ?? {}) };
         const url = params.ctaUrl || input.brand.websiteUrl;
         return renderStory(input, deps, outputPath, {
+            minTotalSeconds: input.program?.minDurationSeconds,
             label: t.inviteLabel,
             scenes: [
                 { kind: 'title', kicker: script.kicker, title: script.title, subtitle: null, narrationText: script.narration.intro, minSeconds: 3 },

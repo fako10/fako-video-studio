@@ -21,6 +21,8 @@ export type QuizScene = SceneBase & {
     explanation: string | null; imageFileName: string | null;
     /** Lecture de la bonne réponse (et de l'explication), après le compte à rebours. */
     revealNarrationText: string | null; revealNarration: StoryAudio | null; countdownSeconds: number;
+    /** Temps supplémentaire après la réponse (pour atteindre la durée minimale de la vidéo). */
+    revealHoldSeconds?: number;
 };
 export type CtaScene = SceneBase & { kind: 'cta'; heading: string; text: string | null; url: string; qrFileName: string | null };
 export type StoryScene = TitleScene | PointsScene | QuizScene | CtaScene;
@@ -43,7 +45,7 @@ const REVEAL_MIN_SECONDS = 3;
 /** Durées (en secondes) des parties d'une scène quiz : question, compte à rebours, révélation. */
 export function quizSceneParts(scene: QuizScene) {
     const question = Math.max(scene.minSeconds, (scene.narration?.durationSeconds ?? 0) + NARRATION_BUFFER);
-    const reveal = Math.max(REVEAL_MIN_SECONDS, (scene.revealNarration?.durationSeconds ?? 0) + NARRATION_BUFFER);
+    const reveal = Math.max(REVEAL_MIN_SECONDS, (scene.revealNarration?.durationSeconds ?? 0) + NARRATION_BUFFER) + (scene.revealHoldSeconds ?? 0);
     return { question, countdown: scene.countdownSeconds, reveal };
 }
 
@@ -82,7 +84,8 @@ const scene = { oneOf: [
             kind: { const: 'quiz' }, question: text(1000),
             options: { type: 'array', minItems: 2, maxItems: 6, items: { type: 'object', additionalProperties: false, required: ['id', 'text'], properties: { id: text(100), text: text(500) } } },
             correctOptionId: text(100), explanation: nullable(text(2000)), imageFileName: nullable(fileName),
-            revealNarrationText: nullable(text(5000)), revealNarration: audio, countdownSeconds: { type: 'number', minimum: 0, maximum: 30 }, ...base
+            revealNarrationText: nullable(text(5000)), revealNarration: audio, countdownSeconds: { type: 'number', minimum: 0, maximum: 30 },
+            revealHoldSeconds: { type: 'number', minimum: 0, maximum: 120 }, ...base
         } },
     { type: 'object', additionalProperties: false, required: ['kind', 'heading', 'text', 'url', 'qrFileName', 'narrationText', 'narration', 'minSeconds'],
         properties: { kind: { const: 'cta' }, heading: text(200), text: nullable(text(400)), url: text(300), qrFileName: nullable(fileName), ...base } }

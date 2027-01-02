@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import './_test-env.js';
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -61,12 +61,13 @@ async function fixture(slots = ['09:00', '16:00', '21:00']) {
 const WEEK = '2026-01-19';
 const BEFORE = zonedTimeToUtc(2026, 1, 15, 12, 0, TZ);
 const questions = (prefix: string, count: number, language: 'fr' | 'nl') =>
-    Array.from({ length: count }, (_, i) => ({ ...mockQuestion, id: `${prefix}-${i}`, language, category: `Thème ${i % 4}` }));
+    Array.from({ length: count }, (_, i) => ({ ...mockQuestion, id: `${prefix}-${i}`, language, category: `Thème ${i % 4}`,
+        question: `Question ${prefix}-${i} ?`, contentHash: `sha256:${createHash('sha256').update(`${prefix}-${i}`).digest('hex')}` }));
 
 test('la semaine entière est préparée d\'un coup : 7 jours x 3 créneaux, chacun avec son heure de publication', async () => {
     const f = await fixture();
     const fr = f.byLanguage('fr');
-    const provider = new MockContentSourceProvider(questions('fr', 30, 'fr'));
+    const provider = new MockContentSourceProvider(questions('fr', 50, 'fr'));
     try {
         const { batch, summary } = await f.runWeek(fr.project.id, provider, WEEK, BEFORE);
         assert.equal(batch.status, 'DONE');
@@ -80,7 +81,9 @@ test('la semaine entière est préparée d\'un coup : 7 jours x 3 créneaux, cha
         assert.ok(slots.every(s => s.status === 'DISPATCHED' && s.videoId));
         const videos = await f.prisma.video.findMany({ where: { projectId: fr.project.id } });
         assert.equal(videos.length, 21);
-        assert.equal(new Set(videos.map(v => v.questionId)).size, 21, 'aucune question répétée dans la semaine');
+        const used = videos.flatMap(v => [v.questionId, ...((v.content as { extraQuestions?: { questionId: string }[] }).extraQuestions ?? []).map(e => e.questionId)]);
+        assert.equal(used.length, 42, 'deux questions par quiz');
+        assert.equal(new Set(used).size, 42, 'aucune question répétée dans la semaine, deuxièmes questions comprises');
         assert.ok(videos.every(v => v.status === 'PENDING' && v.validationStatus === 'PENDING_APPROVAL'), 'jamais validée ni publiée automatiquement');
         assert.equal(await f.prisma.video.count({ where: { projectId: f.byLanguage('nl').project.id } }), 0, 'seul le projet demandé est concerné');
     } finally { await f.cleanup(); }
@@ -136,12 +139,13 @@ test('le récap hebdomadaire passe en dernier et reprend les questions de la mê
     try {
         // Créé avant le quiz : l'ordre d'exécution ne doit pas dépendre de l'ordre de création.
         await f.prisma.program.create({ data: { projectId: fr.project.id, videoType: 'weekly-recap', name: 'Récap', enabled: true, slots: ['18:00'], daysOfWeek: [7],
-            createdAt: new Date('2020-01-01T00:00:00.000Z'), params: { conceptCount: 5, quizCount: 7, hashtags: [], captionIntro: '' } } });
+            createdAt: new Date('2020-01-01T00:00:00.000Z'), params: { conceptCount: 5, quizCount: 14, hashtags: [], captionIntro: '' } } });
         const { summary, slots } = await f.runWeek(fr.project.id, provider, WEEK, BEFORE);
         assert.equal(summary!.failed, 0, JSON.stringify(summary!.failures));
         assert.equal(slots.at(-1)!.videoType, 'weekly-recap');
         const recap = await f.prisma.video.findFirstOrThrow({ where: { projectId: fr.project.id, videoType: 'weekly-recap' } });
-        const quizIds = (await f.prisma.video.findMany({ where: { projectId: fr.project.id, videoType: 'daily-quiz' } })).map(v => v.questionId).sort();
+        const quizIds = (await f.prisma.video.findMany({ where: { projectId: fr.project.id, videoType: 'daily-quiz' } }))
+            .flatMap(v => [v.questionId, ...((v.content as { extraQuestions?: { questionId: string }[] }).extraQuestions ?? []).map(e => e.questionId)]).sort();
         const content = recap.content as { periodStart: string; periodEnd: string; questions: { id: string }[] };
         assert.deepEqual(content.questions.map(q => q.id).sort(), quizIds);
         assert.equal(content.periodStart.slice(0, 10), WEEK);
