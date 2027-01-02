@@ -5,7 +5,7 @@
 // 1re question, le 2e à la 2e. Les stories sont donc préparées après les quiz de la semaine.
 import { join } from 'node:path';
 import type { SourceQuestion } from '@fako/content-sources';
-import { stageAmbientPad, stageImage } from '@fako/media-engine';
+import { stageStoryMusic, stageImage } from '@fako/media-engine';
 import { buildQuizVideoProps } from '@fako/video-templates';
 import type { VideoTypeModule } from '../contract.js';
 import { VideoRequestError } from '../errors.js';
@@ -68,7 +68,7 @@ export const quizStory: VideoTypeModule<QuizStoryParams> = {
             label: t.quizKicker,
             layout: 'story',
             interSceneSilenceSeconds: 0,
-            backgroundAudio: { fileName: await stageAmbientPad(deps.publicDir, STORY_SECONDS), volume: 0.5 },
+            backgroundAudio: { fileName: await stageStoryMusic(deps.publicDir, STORY_SECONDS), volume: 0.7 },
             scenes: [{
                 kind: 'quiz', question: checked.question, options: checked.options, correctOptionId: checked.correctOptionId,
                 explanation: null, imageFileName, countdownSeconds: 0, minSeconds: STORY_SECONDS - REVEAL_SECONDS,
